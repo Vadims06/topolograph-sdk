@@ -1,3 +1,13 @@
+# Release Notes - Unreleased
+
+## New
+
+- `graph.paths.what_if(...)` models combined node or link failures and one-direction
+  cost changes across the whole network.
+- `graph.events.adjacency()` includes SRv6 locator and End.X changes in `srv6_events`.
+
+---
+
 # Release Notes - topolograph-sdk v0.4.0
 
 Requires Topolograph 3.0.12 or later.
