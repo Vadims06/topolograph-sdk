@@ -6,6 +6,7 @@ paths.shortest(with_lsps=), paths.edge_failure_reaction.
 import pytest
 
 from topolograph.resources.graph import Graph
+from topolograph.resources.path import Path
 
 
 class _Response:
@@ -155,6 +156,30 @@ def test_paths_shortest_with_lsps_sets_query_param():
     assert client.calls == [
         ('get', '/graph/graph-time/path/R1/R2', {'params': {'with_lsps': 'true'}}),
     ]
+
+
+SID_LISTS = [{
+    'mt_id': 2,
+    'minimal': [{'sid': 'fc00:0:6::', 'behavior': 1, 'kind': 'node',
+                 'nodes': [{'rid': '10.10.10.6', 'name': 'router6'}]}],
+    'strict': [
+        {'sid': 'fc00:0:1:1::', 'behavior': 5, 'kind': 'link',
+         'nodes': [{'rid': '10.10.10.1', 'name': 'router1'}, {'rid': '10.10.10.3', 'name': 'router3'}]},
+        {'sid': 'fc00:0:3:4::', 'behavior': 5, 'kind': 'link',
+         'nodes': [{'rid': '10.10.10.3', 'name': 'router3'}, {'rid': '10.10.10.6', 'name': 'router6'}]},
+        {'sid': 'fc00:0:6::', 'behavior': 1, 'kind': 'node',
+         'nodes': [{'rid': '10.10.10.6', 'name': 'router6'}]},
+    ],
+}]
+
+
+@pytest.mark.parametrize('answer, sid_lists', [
+    ({'cost': 20, 'spt_path_nodes_name_as_ll_in_ll': [['10.10.10.1', '10.10.10.3', '10.10.10.6']],
+      'sid_lists': SID_LISTS}, SID_LISTS),
+    ({'cost': 20, 'spt_path_nodes_name_as_ll_in_ll': [['10.10.10.1', '10.10.10.3', '10.10.10.6']]}, None),
+])
+def test_path_reads_sid_lists_from_the_answer(answer, sid_lists):
+    assert Path(answer).sid_lists == sid_lists
 
 
 def test_paths_shortest_network():
