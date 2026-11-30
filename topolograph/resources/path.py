@@ -39,9 +39,9 @@ class PathsManager:
         """Compute the shortest path between two nodes.
 
         Plain IGP shortest path by default. For "what if this link is down"
-        backup-path analysis, use `edge_failure_reaction` instead -- that
+        backup-path analysis, use `what_if` instead -- that
         question now has its own endpoint (whole-network impact, not just a
-        recomputed path).
+        recomputed path), and also covers cost changes.
 
         Args:
             src_node: Source node identifier
@@ -156,6 +156,45 @@ class PathsManager:
         """
         payload = {'graph_time': self.graph_time, 'failed_nodes_list': list(failed_nodes)}
         response = self._client.post('/network_reaction/node_failure/', json=payload)
+        return response.json()
+
+    def what_if(
+        self,
+        failed_edges: Optional[List[str]] = None,
+        failed_nodes: Optional[List[str]] = None,
+        changed_costs: Optional[Dict[str, int]] = None,
+        shared_media: bool = False,
+        at: Optional[str] = None,
+    ) -> dict:
+        """Model combined failures and metric changes across the network.
+
+        Args:
+            failed_edges: Edge keys of failed bidirectional links.
+            failed_nodes: Router identifiers to fail.
+            changed_costs: New one-direction costs keyed by edge key.
+            shared_media: Fail every adjacency on a failed multi-access segment.
+            at: ISO 8601 moment to use for the analysis.
+
+        Returns:
+            Whole-network analysis result from the API.
+        """
+        if not failed_edges and not failed_nodes and not changed_costs:
+            raise ValueError("what_if requires failed_edges, failed_nodes, or changed_costs")
+
+        body: Dict[str, Any] = {'shared_media': shared_media}
+        if failed_edges is not None:
+            body['failed_edges'] = failed_edges
+        if failed_nodes is not None:
+            body['failed_nodes'] = failed_nodes
+        if changed_costs is not None:
+            body['changed_costs'] = [
+                {'edge_key': edge_key, 'cost': cost}
+                for edge_key, cost in changed_costs.items()
+            ]
+
+        kwargs = {'params': {'at': at}} if at is not None else {}
+        response = self._client.post(
+            f'/graph/{self.graph_time}/analyse/what-if', json=body, **kwargs)
         return response.json()
 
     def edge_failure_reaction(self, failed_edges: List[Tuple[str, str]]) -> dict:

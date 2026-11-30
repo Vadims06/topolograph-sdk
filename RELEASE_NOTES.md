@@ -1,3 +1,11 @@
+# Release Notes - topolograph-sdk v0.5.0
+
+Requires Topolograph 3.0.21 or later.
+
+- `graph.paths.what_if(...)` models combined node or link failures and directed link-cost changes.
+
+---
+
 # Release Notes - topolograph-sdk v0.4.0
 
 Requires Topolograph 3.0.12 or later.

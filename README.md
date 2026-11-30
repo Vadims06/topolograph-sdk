@@ -470,3 +470,5 @@ Contributions are welcome! Please open an issue or submit a pull request.
 ## Support
 
 For issues, questions, or feature requests, please open an issue on GitHub.
+
+`graph.paths.what_if(changed_costs={edge_key: cost})` predicts whole-network impact; pass both directed edge keys to change both directions. Requires Topolograph 3.0.21 or later.
