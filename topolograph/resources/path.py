@@ -16,6 +16,7 @@ class Path:
         self.cost = data.get('cost')
         self.unbackup_paths = data.get('unbackup_paths_nodes_name_as_ll_in_ll', [])
         self.overload = data.get('overload')
+        # SRv6 only: per path {mt_id, minimal, strict, compressed: {minimal, strict}}
         self.sid_lists = data.get('sid_lists')
 
     def __repr__(self) -> str:
