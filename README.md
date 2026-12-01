@@ -202,6 +202,10 @@ path = graph.paths.shortest("1.1.1.1", "2.2.2.2", at="2026-11-01T10:00:00Z")
 # Whole-network impact of a one-direction cost change
 impact = graph.paths.what_if(changed_costs={"R1|R2|ord:0": 20})
 
+# Where a head router's SRv6 SID list leads (a list of strings is joined with spaces)
+walk = graph.paths.srv6("R1", ["fc00:0:3:4::", "fc00:0:6::"], to="R6")
+print(walk.cost, walk.failure)  # failure is None when the whole list was walked
+
 # Backup path (removing specific edges)
 path = graph.paths.shortest(
     "1.1.1.1",
