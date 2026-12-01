@@ -199,6 +199,9 @@ path = graph.paths.shortest_network("192.168.1.1", "192.168.2.1")
 # Path as of a moment (watcher events applied up to it); not with with_lsps
 path = graph.paths.shortest("1.1.1.1", "2.2.2.2", at="2026-11-01T10:00:00Z")
 
+# Whole-network impact of a one-direction cost change
+impact = graph.paths.what_if(changed_costs={"R1|R2|ord:0": 20})
+
 # Backup path (removing specific edges)
 path = graph.paths.shortest(
     "1.1.1.1",
@@ -220,6 +223,7 @@ adjacency_events = graph.events.adjacency(
     start_time="2024-01-15T10:00:00Z",
     end_time="2024-01-15T11:00:00Z"
 )
+# Includes SRv6 locator and End.X changes in adjacency_events['srv6_events']
 ```
 
 ### BGP topology

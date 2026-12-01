@@ -158,6 +158,7 @@ class EventsManager:
             - single_host_up_events: List of host up events
             - single_host_down_events: List of host down events
             - adjacency_cost_change_events: List of link cost change events
+            - srv6_events: List of SRv6 locator and End.X events
         """
         params = {}
         if last_minutes:
@@ -178,7 +179,8 @@ class EventsManager:
             'all_host_up_down_events': [],
             'single_host_up_events': [],
             'single_host_down_events': [],
-            'adjacency_cost_change_events': []
+            'adjacency_cost_change_events': [],
+            'srv6_events': []
         }
         
         if 'all_host_up_down_events' in events_data:
@@ -200,6 +202,9 @@ class EventsManager:
             result['adjacency_cost_change_events'] = [
                 Event(e) for e in events_data['adjacency_cost_change_events']
             ]
+
+        if 'srv6_events' in events_data:
+            result['srv6_events'] = [Event(e) for e in events_data['srv6_events']]
 
         return result
 
