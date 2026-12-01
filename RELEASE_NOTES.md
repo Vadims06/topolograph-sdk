@@ -1,10 +1,18 @@
-# Release Notes - Unreleased
+# Release Notes - topolograph-sdk v0.6.0
 
-## New
+Requires Topolograph 3.0.23 or later.
+
+- `Path.sid_lists`: the SRv6 SID lists (minimal and strict) of each shortest path on a graph with SRv6.
+- `graph.events.adjacency()` includes SRv6 locator and End.X changes in `srv6_events`.
+
+---
+
+# Release Notes - topolograph-sdk v0.5.0
+
+Requires Topolograph 3.0.21 or later.
 
 - `graph.paths.what_if(...)` models combined node or link failures and one-direction
   cost changes across the whole network.
-- `graph.events.adjacency()` includes SRv6 locator and End.X changes in `srv6_events`.
 
 ---
 
