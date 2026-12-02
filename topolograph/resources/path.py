@@ -1,6 +1,6 @@
 """Path resource for Topolograph API."""
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 
 class Path:
@@ -16,10 +16,25 @@ class Path:
         self.cost = data.get('cost')
         self.unbackup_paths = data.get('unbackup_paths_nodes_name_as_ll_in_ll', [])
         self.overload = data.get('overload')
+        # SRv6 only: per path {mt_id, minimal, strict, compressed: {minimal, strict}}
         self.sid_lists = data.get('sid_lists')
 
     def __repr__(self) -> str:
         return f"Path(cost={self.cost}, paths={len(self.paths)})"
+
+
+class Srv6PathResult:
+    """Where a packet goes for an SRv6 SID list: segments walked and why it stopped."""
+
+    def __init__(self, data: dict):
+        self.raw = data
+        result = data.get('result', {})
+        self.segments = result.get('segments', [])
+        self.cost = result.get('cost')
+        self.failure = result.get('failure')
+
+    def __repr__(self) -> str:
+        return f"Srv6PathResult(cost={self.cost}, segments={len(self.segments)}, failure={self.failure})"
 
 
 class PathsManager:
@@ -197,6 +212,36 @@ class PathsManager:
         response = self._client.post(
             f'/graph/{self.graph_time}/analyse/what-if', json=body, **kwargs)
         return response.json()
+
+    def srv6(self, head: str, sid_list: Union[str, List[str]], to: Optional[str] = None,
+             level: Optional[int] = None, at: Optional[str] = None) -> Srv6PathResult:
+        """Check where a packet goes when `head` pushes an SRv6 SID list.
+
+        A list that stops early is an answer, not an error: see `failure`
+        (reasons: not_an_address, unknown_sid, unreachable, ends_before_to).
+
+        Args:
+            head: Router the packet starts at.
+            sid_list: SIDs and NEXT-CSID addresses, as one string or a list of
+                strings (1 to 64 entries in total).
+            to: Router the list is meant to end at.
+            level: IS-IS level (1 or 2); both when omitted.
+            at: ISO 8601 moment to use for the analysis.
+
+        Returns:
+            Srv6PathResult.
+        """
+        if not isinstance(sid_list, str):
+            sid_list = ' '.join(sid_list)
+        body: Dict[str, Any] = {'head': head, 'sid_list': sid_list}
+        if to is not None:
+            body['to'] = to
+        if level is not None:
+            body['level'] = level
+        kwargs = {'params': {'at': at}} if at is not None else {}
+        response = self._client.post(
+            f'/graph/{self.graph_time}/srv6-path', json=body, **kwargs)
+        return Srv6PathResult(response.json())
 
     def edge_failure_reaction(self, failed_edges: List[Tuple[str, str]]) -> dict:
         """Predict the whole-network impact if one or more links go down.
