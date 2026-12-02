@@ -1,3 +1,12 @@
+# Release Notes - topolograph-sdk v0.7.0
+
+Requires Topolograph 3.0.24 or later.
+
+- `graph.paths.srv6(head, sid_list, to=None, level=None)`: where an SRv6 SID list leads - the segments, cost and the entry where the walk stops.
+- `Path.sid_lists` carries the compressed (NEXT-CSID) SID list when the routers advertise uN/uA SIDs.
+
+---
+
 # Release Notes - topolograph-sdk v0.6.0
 
 Requires Topolograph 3.0.23 or later.
