@@ -4,20 +4,23 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 
 class Path:
-    """Represents a shortest path result."""
+    """Shortest-path answer; fields keep the API's names so the answer is read as documented."""
 
     def __init__(self, data: dict):
         """Initialize a Path object.
 
         Args:
-            data: Path data from API
+            data: Path answer from API. `from_` and `to` are Node objects
+                (Network objects for `shortest_network`); each item of `paths`
+                is {cost, nodes: [Node], links: [Link], matched?, sid_list?}.
         """
-        self.paths = data.get('spt_path_nodes_name_as_ll_in_ll', [])
+        self.raw = data
+        self.from_ = data.get('from')
+        self.to = data.get('to')
         self.cost = data.get('cost')
-        self.unbackup_paths = data.get('unbackup_paths_nodes_name_as_ll_in_ll', [])
+        self.paths = data.get('paths', [])
+        self.links_without_backup = data.get('links_without_backup', [])
         self.overload = data.get('overload')
-        # SRv6 only: per path {mt_id, minimal, strict, compressed: {minimal, strict}}
-        self.sid_lists = data.get('sid_lists')
 
     def __repr__(self) -> str:
         return f"Path(cost={self.cost}, paths={len(self.paths)})"
@@ -29,6 +32,7 @@ class Srv6PathResult:
     def __init__(self, data: dict):
         self.raw = data
         result = data.get('result', {})
+        self.from_ = result.get('from')
         self.segments = result.get('segments', [])
         self.cost = result.get('cost')
         self.failure = result.get('failure')
@@ -51,7 +55,7 @@ class PathsManager:
         self.graph_time = graph_time
 
     def shortest(self, src_node: str, dst_node: str, with_lsps: bool = False,
-                 at: Optional[str] = None) -> Path:
+                 at: Optional[str] = None, mt_id: Optional[int] = None) -> Path:
         """Compute the shortest path between two nodes.
 
         Plain IGP shortest path by default. For "what if this link is down"
@@ -76,12 +80,14 @@ class PathsManager:
         params = {'with_lsps': 'true'} if with_lsps else {}
         if at is not None:
             params['at'] = at
+        if mt_id is not None:
+            params['mt_id'] = mt_id
         response = self._client.get(
             f'/graph/{self.graph_time}/path/{src_node}/{dst_node}', params=params)
         return Path(response.json())
 
     def shortest_to_many(self, src_node: str, dst_nodes: List[str],
-                         at: Optional[str] = None) -> Dict[str, Any]:
+                         at: Optional[str] = None, mt_id: Optional[int] = None) -> Dict[str, Any]:
         """One SPF from src_node to several targets, instead of one call per target.
 
         Args:
@@ -89,21 +95,28 @@ class PathsManager:
             dst_nodes: Target node identifiers (more than one -- a single
                 target should use `shortest` instead).
             at: ISO 8601 moment; paths in the graph with watcher events applied up to it.
+            mt_id: IS-IS topology the paths run in, 0..4095 (server default 0).
 
         Returns:
-            Dictionary keyed 'targets': per-target cost, path or error.
+            Dictionary {from: Node, targets: [...]}; each target is
+            {to: Node, cost, paths, links_without_backup}, or {to, error}
+            for a target that is no router of the graph.
         """
-        kwargs = {'params': {'at': at}} if at is not None else {}
+        params = {name: value for name, value in (('at', at), ('mt_id', mt_id)) if value is not None}
+        kwargs = {'params': params} if params else {}
         response = self._client.get(
             f'/graph/{self.graph_time}/path/{src_node}/{",".join(dst_nodes)}', **kwargs)
         return response.json()
 
-    def shortest_network(self, src_ip_or_network: str, dst_ip_or_network: str) -> Path:
+    def shortest_network(self, src_ip_or_network: str, dst_ip_or_network: str,
+                         at: Optional[str] = None, mt_id: Optional[int] = None) -> Path:
         """Compute the shortest path between two IP addresses or networks.
 
         Args:
             src_ip_or_network: Source IP address or network
             dst_ip_or_network: Destination IP address or network
+            at: ISO 8601 moment; the path in the graph with watcher events applied up to it.
+            mt_id: IS-IS topology the path runs in, 0..4095 (server default 0).
 
         Returns:
             Path object
@@ -112,6 +125,10 @@ class PathsManager:
             'src_ip_or_network': src_ip_or_network,
             'dst_ip_or_network': dst_ip_or_network,
         }
+        if at is not None:
+            params['at'] = at
+        if mt_id is not None:
+            params['mt_id'] = mt_id
         response = self._client.get(f'/graph/{self.graph_time}/path/network', params=params)
         return Path(response.json())
 
@@ -125,6 +142,7 @@ class PathsManager:
         evidence: Optional[str] = None,
         with_lsps: bool = True,
         changed_edge_costs: Optional[Dict[str, int]] = None,
+        mt_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Protocol-aware path resolution: walk start_node toward destination,
         handing off between static/BGP/IGP/LSP wherever one overrides the plain
@@ -140,11 +158,17 @@ class PathsManager:
                 RIB is not observed directly -- pre_policy, post_policy,
                 loc_rib (default) or fib.
             with_lsps: account for autoroute MPLS-TE tunnels as shortcuts.
-            changed_edge_costs: cost planning, {igraph edge id: new metric}.
+            changed_edge_costs: Deprecated, igraph edge ids shift after any
+                edit; use `what_if(src_node=, dst_node=, changed_costs=)`.
+            mt_id: IS-IS topology the walk runs in, 0..4095 (server default 0). A prefix
+                advertised only in another topology is refused with an error naming it.
 
         Returns:
-            Resolution result: one leg per routing decision, plus `evidence`
-            naming what the answer rests on.
+            {from, to, rows, paths, overload, status, warning, evidence}:
+            one row per routing decision (`router` is a Node, `matched` a
+            Network or an LSP, `nexthop` a Node when the next hop is a router of the graph, else
+            `nexthop_address`), `paths`
+            the IGP legs, `evidence` naming what the answer rests on.
         """
         body: Dict[str, Any] = {"destination": destination, "with_lsps": with_lsps}
         if rt is not None:
@@ -157,22 +181,22 @@ class PathsManager:
             body["evidence"] = evidence
         if changed_edge_costs:
             body["changed_edge_costs"] = changed_edge_costs
+        if mt_id is not None:
+            body["mt_id"] = mt_id
         response = self._client.post(
             f'/graph/{self.graph_time}/route-resolution/{start_node}', json=body)
         return response.json()
 
     def node_failure_reaction(self, failed_nodes: List[str]) -> dict:
-        """Predict the whole-network impact if one or more routers go down.
+        """Keep the call of the removed network-reaction route working through `what_if`.
 
         Args:
             failed_nodes: Node names of the failed routers
 
         Returns:
-            The same dictionary as `edge_failure_reaction`.
+            The `what_if` answer.
         """
-        payload = {'graph_time': self.graph_time, 'failed_nodes_list': list(failed_nodes)}
-        response = self._client.post('/network_reaction/node_failure/', json=payload)
-        return response.json()
+        return self.what_if(failed_nodes=list(failed_nodes))
 
     def what_if(
         self,
@@ -181,6 +205,12 @@ class PathsManager:
         changed_costs: Optional[Dict[str, int]] = None,
         shared_media: bool = False,
         at: Optional[str] = None,
+        src_node: Optional[str] = None,
+        dst_node: Optional[str] = None,
+        change: Optional[str] = None,
+        page: Optional[int] = None,
+        per_page: Optional[int] = None,
+        mt_id: Optional[int] = None,
     ) -> dict:
         """Model combined failures and metric changes across the network.
 
@@ -190,12 +220,22 @@ class PathsManager:
             changed_costs: New one-direction costs keyed by edge key.
             shared_media: Fail every adjacency on a failed multi-access segment.
             at: ISO 8601 moment to use for the analysis.
+            src_node, dst_node: Router, hostname, prefix or address (dst_node
+                only); sent as `from`/`to`, they add the paths before and
+                after the change. Both or neither.
+            change: 'increase' or 'decrease', which links `result.links` lists.
+            page, per_page: Page of `result.links`.
+            mt_id: IS-IS topology the analysis runs in, 0..4095 (server default 0).
 
         Returns:
-            Whole-network analysis result from the API.
+            {result: {connected, subgraphs: [[Node]], links_total: {increase,
+            decrease}, links: [Link + paths_before, paths_after], from?, to?,
+            paths_before?, paths_after?}, pagination}.
         """
         if not failed_edges and not failed_nodes and not changed_costs:
             raise ValueError("what_if requires failed_edges, failed_nodes, or changed_costs")
+        if (src_node is None) != (dst_node is None):
+            raise ValueError("what_if takes src_node and dst_node together")
 
         body: Dict[str, Any] = {'shared_media': shared_media}
         if failed_edges is not None:
@@ -207,14 +247,24 @@ class PathsManager:
                 {'edge_key': edge_key, 'cost': cost}
                 for edge_key, cost in changed_costs.items()
             ]
+        if src_node is not None:
+            body['from'] = src_node
+            body['to'] = dst_node
+        if mt_id is not None:
+            body['mt_id'] = mt_id
 
-        kwargs = {'params': {'at': at}} if at is not None else {}
+        params = {
+            name: value
+            for name, value in (('at', at), ('change', change), ('page', page), ('per_page', per_page))
+            if value is not None
+        }
+        kwargs = {'params': params} if params else {}
         response = self._client.post(
             f'/graph/{self.graph_time}/analyse/what-if', json=body, **kwargs)
         return response.json()
 
     def srv6(self, head: str, sid_list: Union[str, List[str]], to: Optional[str] = None,
-             level: Optional[int] = None, at: Optional[str] = None) -> Srv6PathResult:
+             isis_level: Optional[int] = None, at: Optional[str] = None) -> Srv6PathResult:
         """Check where a packet goes when `head` pushes an SRv6 SID list.
 
         A list that stops early is an answer, not an error: see `failure`
@@ -225,7 +275,7 @@ class PathsManager:
             sid_list: SIDs and NEXT-CSID addresses, as one string or a list of
                 strings (1 to 64 entries in total).
             to: Router the list is meant to end at.
-            level: IS-IS level (1 or 2); both when omitted.
+            isis_level: IS-IS level (1 or 2); both when omitted.
             at: ISO 8601 moment to use for the analysis.
 
         Returns:
@@ -236,30 +286,45 @@ class PathsManager:
         body: Dict[str, Any] = {'head': head, 'sid_list': sid_list}
         if to is not None:
             body['to'] = to
-        if level is not None:
-            body['level'] = level
+        if isis_level is not None:
+            body['isis_level'] = isis_level
         kwargs = {'params': {'at': at}} if at is not None else {}
         response = self._client.post(
             f'/graph/{self.graph_time}/srv6-path', json=body, **kwargs)
         return Srv6PathResult(response.json())
 
-    def edge_failure_reaction(self, failed_edges: List[Tuple[str, str]]) -> dict:
-        """Predict the whole-network impact if one or more links go down.
+    def _get_edge_keys_between(self, src: str, dst: str) -> List[str]:
+        """Edge keys of both directions of every link between two nodes."""
+        edge_keys: List[str] = []
+        for first, second in ((src, dst), (dst, src)):
+            page = 1
+            while True:
+                body = self._client.get(
+                    f'/graph/{self.graph_time}/edges',
+                    params={'src_node': first, 'dst_node': second, 'page': page, 'per_page': 100},
+                ).json()
+                edge_keys.extend(item['edge_key'] for item in body.get('items', []))
+                if page >= body.get('pagination', {}).get('total_pages', 0):
+                    break
+                page += 1
+        if not edge_keys:
+            raise ValueError(f"no link between {src} and {dst}")
+        return list(dict.fromkeys(edge_keys))
 
-        Same shape as `node_failure_reaction`, for links instead of nodes.
+    def edge_failure_reaction(self, failed_edges: List[Tuple[str, str]]) -> dict:
+        """Fail links named by their ends, for callers that do not hold edge keys.
 
         Args:
-            failed_edges: List of (src, dst) node-name tuples identifying each failed link
+            failed_edges: List of (src, dst) node-name tuples; every link
+                between the two nodes fails, in both directions.
 
         Returns:
-            Dictionary with 'isGraphStillConnected', 'affectedLinks'
-            (sptPathsIncreasedInPercent/sptPathsDecreasedInPercent, each a
-            list of {'edge_key', 'from', 'to', 'value'}, one per link direction), and 'disjointedNodes'
-            (list of node-name groups, if the graph split)
+            The `what_if` answer.
+
+        Raises:
+            ValueError: A pair has no link between its nodes.
         """
-        payload = {
-            'graph_time': self.graph_time,
-            'failed_edges_list': [[src, dst] for src, dst in failed_edges],
-        }
-        response = self._client.post('/network_reaction/edge_failure/', json=payload)
-        return response.json()
+        edge_keys: List[str] = []
+        for src, dst in failed_edges:
+            edge_keys.extend(self._get_edge_keys_between(src, dst))
+        return self.what_if(failed_edges=list(dict.fromkeys(edge_keys)))

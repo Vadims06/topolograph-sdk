@@ -1,7 +1,7 @@
 """
 SDK sync for the MPLS TE plan (docs/todo/2026-07-16-mpls-lsp-tunnels-plan.md,
 flask-visual repo): cspf_path, edges_list(include=), lsps_list filters,
-paths.shortest(with_lsps=), paths.edge_failure_reaction.
+paths.shortest(with_lsps=).
 """
 import pytest
 
@@ -114,26 +114,26 @@ def test_cspf_path_builds_query_params():
     }
 
 
-def test_cspf_path_level_param():
+def test_cspf_path_isis_level_param():
     client = _Client()
     graph = Graph(client, {'graph_time': 'graph-time'})
 
-    graph.cspf_path('R1', 'R3', level=1)
+    graph.cspf_path('R1', 'R3', isis_level=1)
 
     ((method, path, kwargs),) = client.calls
     assert method == 'get'
     assert path == '/graph/graph-time/cspf-path/R1/R3'
-    assert kwargs['params']['level'] == 1
+    assert kwargs['params']['isis_level'] == 1
 
 
-def test_cspf_path_without_level_omits_query_param():
+def test_cspf_path_without_isis_level_omits_query_param():
     client = _Client()
     graph = Graph(client, {'graph_time': 'graph-time'})
 
     graph.cspf_path('R1', 'R3')
 
     ((method, path, kwargs),) = client.calls
-    assert 'level' not in kwargs['params']
+    assert 'isis_level' not in kwargs['params']
 
 
 def test_paths_shortest_without_with_lsps_omits_query_param():
@@ -158,30 +158,6 @@ def test_paths_shortest_with_lsps_sets_query_param():
     ]
 
 
-SID_LISTS = [{
-    'mt_id': 2,
-    'minimal': [{'sid': 'fc00:0:6::', 'behavior': 1, 'kind': 'node',
-                 'nodes': [{'rid': '10.10.10.6', 'name': 'router6'}]}],
-    'strict': [
-        {'sid': 'fc00:0:1:1::', 'behavior': 5, 'kind': 'link',
-         'nodes': [{'rid': '10.10.10.1', 'name': 'router1'}, {'rid': '10.10.10.3', 'name': 'router3'}]},
-        {'sid': 'fc00:0:3:4::', 'behavior': 5, 'kind': 'link',
-         'nodes': [{'rid': '10.10.10.3', 'name': 'router3'}, {'rid': '10.10.10.6', 'name': 'router6'}]},
-        {'sid': 'fc00:0:6::', 'behavior': 1, 'kind': 'node',
-         'nodes': [{'rid': '10.10.10.6', 'name': 'router6'}]},
-    ],
-}]
-
-
-@pytest.mark.parametrize('answer, sid_lists', [
-    ({'cost': 20, 'spt_path_nodes_name_as_ll_in_ll': [['10.10.10.1', '10.10.10.3', '10.10.10.6']],
-      'sid_lists': SID_LISTS}, SID_LISTS),
-    ({'cost': 20, 'spt_path_nodes_name_as_ll_in_ll': [['10.10.10.1', '10.10.10.3', '10.10.10.6']]}, None),
-])
-def test_path_reads_sid_lists_from_the_answer(answer, sid_lists):
-    assert Path(answer).sid_lists == sid_lists
-
-
 def test_paths_shortest_network():
     client = _Client()
     graph = Graph(client, {'graph_time': 'graph-time'})
@@ -195,14 +171,10 @@ def test_paths_shortest_network():
     ]
 
 
-@pytest.mark.parametrize('method, failed, path, body', [
-    ('edge_failure_reaction', [('R1', 'R2')], '/network_reaction/edge_failure/', {'failed_edges_list': [['R1', 'R2']]}),
-    ('node_failure_reaction', ['R2', 'R4'], '/network_reaction/node_failure/', {'failed_nodes_list': ['R2', 'R4']}),
-])
-def test_paths_failure_reaction(method, failed, path, body):
+@pytest.mark.parametrize('at, expected', [(None, {}), ('2026-11-01T10:00:00Z', {'at': '2026-11-01T10:00:00Z'})])
+def test_areas_list_sends_at_only_when_given(at, expected):
     client = _Client()
-    graph = Graph(client, {'graph_time': 'graph-time'})
 
-    getattr(graph.paths, method)(failed)
+    Graph(client, {'graph_time': 'graph-time'}).areas_list(at=at)
 
-    assert client.calls == [('post', path, {'json': {'graph_time': 'graph-time', **body}})]
+    assert client.calls == [('get', '/graph/graph-time/areas', {'params': expected})]

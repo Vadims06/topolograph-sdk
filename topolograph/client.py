@@ -1,6 +1,8 @@
 """Core HTTP client for Topolograph API."""
 
 import os
+import warnings
+
 import requests
 from typing import Optional, Dict, Any
 from urllib.parse import urljoin
@@ -22,7 +24,7 @@ class Topolograph:
     Authentication priority:
     1. Explicit token parameter
     2. TOPOLOGRAPH_TOKEN environment variable
-    3. Optional basic auth (username/password)
+    3. Optional basic auth (username/password), deprecated: the next server release removes it
     """
     
     def __init__(
@@ -37,8 +39,8 @@ class Topolograph:
         Args:
             url: Base URL of the Topolograph API (e.g., "http://localhost:8080")
             token: Optional API token for bearer authentication
-            username: Optional username for basic authentication
-            password: Optional password for basic authentication
+            username: Deprecated, use token. Username for basic authentication
+            password: Deprecated, use token. Password for basic authentication
         """
         # Ensure URL doesn't end with trailing slash
         self.base_url = url.rstrip('/')
@@ -58,6 +60,8 @@ class Topolograph:
                 'Authorization': f'Bearer {self.token}'
             })
         elif self.username and self.password:
+            warnings.warn("username and password are deprecated, the next Topolograph release removes basic auth: use an API token",
+                          DeprecationWarning, stacklevel=2)
             self.session.auth = (self.username, self.password)
         elif not self.token and not (self.username and self.password):
             # No authentication provided - API may still work for some endpoints

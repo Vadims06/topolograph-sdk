@@ -114,14 +114,16 @@ graph = topo.graphs.get_by_time("2024-01-15T10:30:00Z")
 
 # Nodes: all(), filter(**kw), get(name=...), count(**kw); pages are fetched while iterating
 for node in graph.nodes.all():
-    print(node["node_id"], node["display_name"])
+    print(node["node_id"], node["display_name"], node["systemid"], node["router_id"])
 abrs = list(graph.nodes.filter(abr=True))
 node = graph.nodes.get(name="10.0.0.1")   # one node or None
 
-# Find networks
+# Find networks; a Network carries prefix, is_backuped, areas, advertised_by
 networks = graph.networks.find_by_ip("10.10.10.1")
 networks = graph.networks.find_by_node("1.1.1.1")
 network = graph.networks.find_by_network("10.10.10.0/24")
+for advert in network.advertised_by:
+    print(advert["display_name"], advert["cost"], advert["metric_type"])
 ```
 
 ### Uploading YAML Diagrams
@@ -190,8 +192,9 @@ updated_node = node.patch(name='new_name', location='dc2')
 # Shortest path between nodes
 path = graph.paths.shortest("1.1.1.1", "2.2.2.2")
 print(f"Path cost: {path.cost}")
-for path_nodes in path.paths:
-    print(f"Path: {' -> '.join(path_nodes)}")
+for path_object in path.paths:  # {cost, nodes: [Node], links: [Link], ...}
+    print(" -> ".join(node["display_name"] for node in path_object["nodes"]))
+print(path.links_without_backup)  # Links whose loss leaves the ends without another way
 
 # Shortest path between networks/IPs
 path = graph.paths.shortest_network("192.168.1.1", "192.168.2.1")
@@ -201,33 +204,37 @@ path = graph.paths.shortest("1.1.1.1", "2.2.2.2", at="2026-11-01T10:00:00Z")
 
 # Whole-network impact of a one-direction cost change
 impact = graph.paths.what_if(changed_costs={"R1|R2|ord:0": 20})
+print(impact["result"]["links_total"])  # {"increase": ..., "decrease": ...}
+
+# Impact of a failure on one path, with the paths before and after
+impact = graph.paths.what_if(failed_edges=["R1|R2|ord:0"], src_node="R1", dst_node="0.0.0.0/0")
+print(impact["result"]["paths_before"], impact["result"]["paths_after"])
 
 # Where a head router's SRv6 SID list leads (a list of strings is joined with spaces)
 walk = graph.paths.srv6("R1", ["fc00:0:3:4::", "fc00:0:6::"], to="R6")
 print(walk.cost, walk.failure)  # failure is None when the whole list was walked
-
-# Backup path (removing specific edges)
-path = graph.paths.shortest(
-    "1.1.1.1",
-    "2.2.2.2",
-    removed_edges=[("1.1.1.1", "3.3.3.3")]
-)
 ```
 
 ### Events
 
 ```python
 # Get network events
-network_events = graph.events.networks(last_minutes=60)
-for event in network_events['network_up_down_events']:
-    print(f"Network {event.event_object} is {event.event_status}")
+network_events = graph.events.networks(last_minutes=60)  # one page, oldest first
+for event in network_events['items']:
+    # event_detected_by is a Node, event_object a Network {type, prefix}; event_status is up, down or changed
+    print(f"Network {event.event_object['prefix']} is {event.event_status}")
+print(network_events['pagination'])  # page, per_page, total, total_pages
 
 # Get adjacency events
 adjacency_events = graph.events.adjacency(
     start_time="2024-01-15T10:00:00Z",
     end_time="2024-01-15T11:00:00Z"
 )
-# Includes SRv6 locator and End.X changes in adjacency_events['srv6_events']
+for event in adjacency_events['items']:
+    if event.event_object['type'] == 'link':  # link up/down, cost, TE, End.X and Adj-SID changes
+        link = event.event_object
+        print(link['src']['display_name'], link['dst']['display_name'], event.event_name, event.event_status)
+# Other items name a Network (srv6_locator, prefix_sid) or a Node (sr_capability)
 ```
 
 ### BGP topology
@@ -253,7 +260,7 @@ bgp.routes.state(at="2026-08-30T10:00:00Z")
 bgp.routes.compare("2026-08-30T09:00:00Z", "2026-08-30T10:00:00Z")
 
 # BGP change events, IGP bindings
-bgp.events.timeline(last_minutes=15)
+bgp.events.list(last_minutes=15)
 bgp.igp_bindings.list()
 
 # VRF inventory for an IGP graph's routers
@@ -372,7 +379,7 @@ operators and run a constrained path with `cspf_path`, optionally for one IS-IS 
 edges = graph.edges_list(temetric__gte=100)
 te_links = graph.edges_list(is_te_link=True)
 past_edges = graph.edges_list(at="2026-11-01T10:00:00Z")  # also nodes_list, networks_list
-path = graph.cspf_path("10.10.10.1", "10.10.10.7", bandwidth="5G", level=2)
+path = graph.cspf_path("10.10.10.1", "10.10.10.7", bandwidth="5G", isis_level=2)
 ```
 
 Which vendor's output provides which attribute, with the RFC section of each, is in
@@ -394,7 +401,7 @@ The SDK supports multiple authentication methods (in priority order):
    export TOPOLOGRAPH_TOKEN="your-token"
    ```
 
-3. **Basic authentication**:
+3. **Basic authentication** (deprecated, the next Topolograph release removes it):
    ```python
    topo = Topolograph(url="...", username="user", password="pass")
    ```

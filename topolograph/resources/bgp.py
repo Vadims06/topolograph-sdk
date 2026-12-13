@@ -16,7 +16,7 @@ _ROUTE_FILTERS = frozenset({
     "prefix", "vrf", "rd", "rt", "afi", "safi", "bmp_rib", "evidence",
     "as_path_contains", "origin", "local_pref", "med", "community",
     "large_community", "extended_community", "label", "originator_id",
-    "peer_ip", "nexthop", "bmp_source", "table_filters", "ribs",
+    "peer_ip", "nexthop", "bmp_source", "ribs",
 })
 
 
@@ -36,8 +36,9 @@ class BgpNodesManager:
     ) -> Dict[str, Any]:
         """Paginated node list.
 
-        Each row carries `rib_view`, `can_build_path`, `assumptions` and
-        `observed_by` (which speakers' feeds prove this node's table).
+        Each row is a Node `{type, node_id, display_name, systemid, router_id}` with `asn`,
+        `rib_view`, `can_build_path`, `assumptions` and `observed_by` (a list
+        of Nodes whose feeds prove this node's table).
         """
         params: Dict[str, Any] = {"page": page, "per_page": per_page}
         if role:
@@ -67,6 +68,8 @@ class BgpSessionsManager:
         Args:
             igp_relation: filter by IGP domain relation of the two endpoints.
             bgp_session_type: 'ibgp' or 'ebgp'.
+
+        Each item names its two routers as `src` and `dst`, both Nodes.
         """
         params: Dict[str, Any] = {"page": page, "per_page": per_page}
         if igp_relation:
@@ -98,14 +101,14 @@ class BgpRoutesManager:
         Args:
             router_id: scope to one router's resolved RIB view (hits the
                 node-scoped endpoint); omit for the whole graph table.
-            sort: route column to order by (only indexed columns accepted);
-                `sortable_columns` in the response lists them.
+            sort: route column to order by: afi, safi, prefix_len, local_pref, med,
+                prefix, nexthop or peer_ip.
             order: 'asc' or 'desc'.
             **filters: any of prefix (a CIDR is an exact match, an address
                 returns every covering route, longest first), vrf, rd, rt, afi, safi, bmp_rib,
                 evidence, as_path_contains, origin, local_pref, med, community,
                 large_community, extended_community, label, originator_id,
-                peer_ip, nexthop, bmp_source, table_filters, ribs.
+                peer_ip, nexthop, bmp_source, ribs.
         """
         if "lpm" in filters:
             raise ValueError("lpm was removed: pass an address as prefix= to get every covering "
@@ -148,7 +151,8 @@ class BgpRoutesManager:
         """Route diff between two timestamps in one epoch.
 
         One row per added/withdrawn route; a changed route is two rows. The
-        `diff_status` column carries added|withdrawn|before|after.
+        `diff_status` column carries added|withdrawn|before|after. `originator`
+        (Node or None) and `bmp_source` (list of Nodes) are as in a route row.
 
         Args:
             router_id: scope the diff to one reporting speaker.
@@ -165,28 +169,31 @@ class BgpRoutesManager:
 
 
 class BgpEventsManager:
-    """BGP monitoring events, clustered into one-minute buckets."""
+    """BGP monitoring events, newest first."""
 
     def __init__(self, client, bgp_graph_time: str):
         self._client = client
         self.bgp_graph_time = bgp_graph_time
 
-    def timeline(
+    def list(
         self,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
         last_minutes: Optional[int] = None,
         event_name: Optional[str] = None,
         event_status: Optional[str] = None,
+        page: int = 1,
+        per_page: int = 50,
     ) -> Dict[str, Any]:
-        """BGP change events over a window.
+        """One page of BGP change events over a window, newest first.
 
         Args:
             start_time, end_time: ISO 8601 bounds.
             last_minutes: look-back window; overrides start_time.
             event_name, event_status: filter the returned events.
+            page, per_page: the page; `pagination.total` counts all events.
         """
-        params: Dict[str, Any] = {}
+        params: Dict[str, Any] = {"page": page, "per_page": per_page}
         if last_minutes is not None:
             params["last_minutes"] = last_minutes
         else:
