@@ -1,3 +1,11 @@
+# Release Notes - topolograph-sdk v1.1.0
+
+Requires Topolograph 3.2.2 for the new arguments.
+
+- `graph.events.adjacency(node=...)` keeps the events of one router, or of the links between two.
+- `graph.events.networks(node=..., prefix=...)` keeps the events a router reported, or of one network.
+- An admin group is returned as 0x and eight hex digits: `add_edge(admin_group='0x1')` gives `0x00000001`.
+
 # Release Notes - topolograph-sdk v1.0.0
 
 Requires a Topolograph release whose API answers with standard objects.

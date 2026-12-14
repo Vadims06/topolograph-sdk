@@ -18,7 +18,7 @@ from .resources.event import EventsManager, Event
 from .collector.collector import TopologyCollector
 from .upload.uploader import Uploader
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "Topolograph",
