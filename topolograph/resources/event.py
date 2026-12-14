@@ -72,7 +72,7 @@ class EventsManager:
     
     def _get_events_page(self, route: str, start_time, end_time, last_minutes, page: int, per_page: int, **filters) -> Dict[str, Any]:
         """One page of a events route, its items as Event objects."""
-        params = {'page': page, 'per_page': per_page, **{name: value for name, value in filters.items() if value}}
+        params = {'page': page, 'per_page': per_page, **{name: value for name, value in filters.items() if value is not None}}
         if last_minutes:
             params['last_minutes'] = last_minutes
         else:
