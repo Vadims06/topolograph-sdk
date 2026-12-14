@@ -235,6 +235,11 @@ for event in adjacency_events['items']:
         link = event.event_object
         print(link['src']['display_name'], link['dst']['display_name'], event.event_name, event.event_status)
 # Other items name a Network (srv6_locator, prefix_sid) or a Node (sr_capability)
+
+# Events of one link, one router or one network
+graph.events.adjacency(last_minutes=60, node=["R1", "R2"])
+graph.events.adjacency(last_minutes=60, node="R1")
+graph.events.networks(last_minutes=60, prefix="10.0.12.0/30")
 ```
 
 ### BGP topology
