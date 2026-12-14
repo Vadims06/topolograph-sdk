@@ -1,7 +1,7 @@
 """Event resource for Topolograph API."""
 
 import warnings
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, List, Optional, Union
 from datetime import datetime
 
 from .query import QueryManager
@@ -70,9 +70,9 @@ class EventsManager:
         self.routes = QueryManager(
             client, lambda filters: f'/events/{graph_time}/routes', _ROUTE_EVENT_FILTERS)
     
-    def _get_events_page(self, route: str, start_time, end_time, last_minutes, page: int, per_page: int) -> Dict[str, Any]:
+    def _get_events_page(self, route: str, start_time, end_time, last_minutes, page: int, per_page: int, **filters) -> Dict[str, Any]:
         """One page of a events route, its items as Event objects."""
-        params = {'page': page, 'per_page': per_page}
+        params = {'page': page, 'per_page': per_page, **{name: value for name, value in filters.items() if value is not None}}
         if last_minutes:
             params['last_minutes'] = last_minutes
         else:
@@ -103,7 +103,9 @@ class EventsManager:
         end_time: Optional[str] = None,
         last_minutes: Optional[int] = None,
         page: int = 1,
-        per_page: int = 50
+        per_page: int = 50,
+        node: Optional[str] = None,
+        prefix: Optional[str] = None
     ) -> Dict[str, Any]:
         """Get network events (network up/down and network cost changes), oldest first.
 
@@ -113,13 +115,15 @@ class EventsManager:
             last_minutes: Number of minutes to look back (overrides start_time/end_time)
             page: Page number (1-indexed)
             per_page: Events per page
+            node: Keep the events this router reported (node id, display name, Router ID or System ID)
+            prefix: Keep the events of this network, e.g. "10.0.12.0/30"
 
         Returns:
             Dictionary with:
             - items: Event objects; the kind is event_name, the state event_status
             - pagination: page, per_page, total, total_pages
         """
-        return self._get_events_page('networks', start_time, end_time, last_minutes, page, per_page)
+        return self._get_events_page('networks', start_time, end_time, last_minutes, page, per_page, node=node, prefix=prefix)
 
     def get_adjacency_events(
         self,
@@ -141,7 +145,8 @@ class EventsManager:
         end_time: Optional[str] = None,
         last_minutes: Optional[int] = None,
         page: int = 1,
-        per_page: int = 50
+        per_page: int = 50,
+        node: Union[str, List[str], None] = None
     ) -> Dict[str, Any]:
         """Get adjacency events (link up/down, link cost changes, SRv6 and SR changes), oldest first.
 
@@ -151,13 +156,15 @@ class EventsManager:
             last_minutes: Number of minutes to look back (overrides start_time/end_time)
             page: Page number (1-indexed)
             per_page: Events per page
+            node: One router keeps the events it reported or is an end of; a list of two keeps
+                the events of the links between them (node id, display name, Router ID or System ID)
 
         Returns:
             Dictionary with:
             - items: Event objects; the kind is event_name, the state event_status
             - pagination: page, per_page, total, total_pages
         """
-        return self._get_events_page('adjacency', start_time, end_time, last_minutes, page, per_page)
+        return self._get_events_page('adjacency', start_time, end_time, last_minutes, page, per_page, node=node)
 
     def summary(
         self,
@@ -171,7 +178,7 @@ class EventsManager:
 
         Reads adjacency up/down, IGP cost changes of links, prefix up/down and prefix
         cost changes. To read the events of an item, pass its start_time and end_time
-        to adjacency() and networks().
+        to adjacency() with the link's two routers as node, or to networks() with the prefix.
 
         Args:
             start_time: Start time in ISO format (e.g., "2025-06-30T20:00:00Z")

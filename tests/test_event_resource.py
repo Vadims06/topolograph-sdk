@@ -1,3 +1,5 @@
+import pytest
+
 from topolograph.resources.event import Event, EventsManager
 
 NODE_1 = {'type': 'node', 'node_id': '1.1.1.1', 'display_name': 'R1', 'systemid': None, 'router_id': '1.1.1.1'}
@@ -32,6 +34,19 @@ def test_adjacency_returns_its_page_of_events_as_event_objects(fake_client):
     ]
     assert result['pagination'] == {'page': 2, 'per_page': 2, 'total': 4, 'total_pages': 2}
     assert fake_client.calls[-1] == ('get', '/events/graph-time/adjacency', {'params': {'page': 2, 'per_page': 2}})
+
+
+@pytest.mark.parametrize('method, filters', [
+    ('adjacency', {'node': ['R1', 'R2']}),
+    ('networks', {'node': 'R1', 'prefix': '10.0.12.0/30'}),
+])
+def test_the_filters_reach_the_server(fake_client, method, filters):
+    fake_client.bodies['get'] = {'items': [], 'pagination': {}}
+
+    getattr(EventsManager(fake_client, 'graph-time'), method)(last_minutes=60, **filters)
+
+    assert fake_client.calls[-1] == (
+        'get', f'/events/graph-time/{method}', {'params': {'page': 1, 'per_page': 50, 'last_minutes': 60, **filters}})
 
 
 def test_an_event_reads_its_level_as_isis_level_and_its_area_as_area():
