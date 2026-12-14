@@ -11,7 +11,17 @@ _ROUTE_EVENT_FILTERS = frozenset({
 
 
 class Event:
-    """Represents a topology event."""
+    """Represents a topology event.
+
+    `event_detected_by` is the reporting router, a Node `{type, node_id,
+    display_name, systemid, router_id}`; `event_object` is what changed: a Link `{type, edge_key,
+    src, dst, local_ip_address, remote_ip_address, cost}` for metric, temetric, srv6_end_x and
+    adj_sid events, a Network `{type, prefix}` for network, SRv6 locator and prefix SID events, a
+    Node otherwise. Both routers report an up or a down of the same Link; for the other changes
+    `src` is the router that changed. `isis_level` is 1 or 2, `None` for OSPF.
+    A link up or down is `adjacency`, a cost change `metric`. `old_cost` is `None` for an object that came up,
+    `new_cost` for one that went down.
+    """
     
     def __init__(self, data: Dict[str, Any]):
         """Initialize an Event object.
@@ -25,15 +35,14 @@ class Event:
         self.watcher_time = data.get('watcher_time')
         self.event_status = data.get('event_status')
         self.watcher_name = data.get('watcher_name')
-        self.level_number = data.get('level_number')
+        self.isis_level = data.get('isis_level')
         self.event_name = data.get('event_name')
         self.event_object = data.get('event_object')
-        self.area_num = data.get('area_num')
+        self.area = data.get('area')
         self.asn = data.get('asn')
         self.new_cost = data.get('new_cost')
         self.old_cost = data.get('old_cost')
         self.protocol = data.get('protocol')
-        self.local_ip_address = data.get('local_ip_address')
         self.object_status = data.get('object_status')
         # Network-specific fields
         self.subnet_type = data.get('subnet_type')
@@ -61,12 +70,25 @@ class EventsManager:
         self.routes = QueryManager(
             client, lambda filters: f'/events/{graph_time}/routes', _ROUTE_EVENT_FILTERS)
     
+    def _get_events_page(self, route: str, start_time, end_time, last_minutes, page: int, per_page: int) -> Dict[str, Any]:
+        """One page of a events route, its items as Event objects."""
+        params = {'page': page, 'per_page': per_page}
+        if last_minutes:
+            params['last_minutes'] = last_minutes
+        else:
+            if start_time:
+                params['start_time'] = start_time
+            if end_time:
+                params['end_time'] = end_time
+        answer = self._client.get(f'/events/{self.graph_time}/{route}', params=params).json()
+        return {**answer, 'items': [Event(item) for item in answer['items']]}
+
     def get_network_events(
         self,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
         last_minutes: Optional[int] = None
-    ) -> Dict[str, List[Event]]:
+    ) -> Dict[str, Any]:
         """Deprecated: use networks() instead."""
         warnings.warn(
             "EventsManager.get_network_events() is deprecated, use .networks() instead",
@@ -79,58 +101,32 @@ class EventsManager:
         self,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
-        last_minutes: Optional[int] = None
-    ) -> Dict[str, List[Event]]:
-        """Get network events (network up/down and network cost changes).
+        last_minutes: Optional[int] = None,
+        page: int = 1,
+        per_page: int = 50
+    ) -> Dict[str, Any]:
+        """Get network events (network up/down and network cost changes), oldest first.
 
         Args:
             start_time: Start time in ISO format (e.g., "2025-06-30T20:00:00Z")
             end_time: End time in ISO format
             last_minutes: Number of minutes to look back (overrides start_time/end_time)
-        
+            page: Page number (1-indexed)
+            per_page: Events per page
+
         Returns:
-            Dictionary with keys:
-            - network_up_down_events: List of network up/down events
-            - network_cost_change_events: List of network cost change events
+            Dictionary with:
+            - items: Event objects; the kind is event_name, the state event_status
+            - pagination: page, per_page, total, total_pages
         """
-        params = {}
-        if last_minutes:
-            params['last_minutes'] = last_minutes
-        else:
-            if start_time:
-                params['start_time'] = start_time
-            if end_time:
-                params['end_time'] = end_time
-        
-        response = self._client.get(
-            f'/events/{self.graph_time}/networks',
-            params=params
-        )
-        events_data = response.json()
-        
-        result = {
-            'network_up_down_events': [],
-            'network_cost_change_events': []
-        }
-        
-        if 'network_up_down_events' in events_data:
-            result['network_up_down_events'] = [
-                Event(e) for e in events_data['network_up_down_events']
-            ]
-        
-        if 'network_cost_change_events' in events_data:
-            result['network_cost_change_events'] = [
-                Event(e) for e in events_data['network_cost_change_events']
-            ]
-        
-        return result
-    
+        return self._get_events_page('networks', start_time, end_time, last_minutes, page, per_page)
+
     def get_adjacency_events(
         self,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
         last_minutes: Optional[int] = None
-    ) -> Dict[str, List[Event]]:
+    ) -> Dict[str, Any]:
         """Deprecated: use adjacency() instead."""
         warnings.warn(
             "EventsManager.get_adjacency_events() is deprecated, use .adjacency() instead",
@@ -143,121 +139,57 @@ class EventsManager:
         self,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
-        last_minutes: Optional[int] = None
-    ) -> Dict[str, List[Event]]:
-        """Get adjacency events (host up/down and link cost changes).
+        last_minutes: Optional[int] = None,
+        page: int = 1,
+        per_page: int = 50
+    ) -> Dict[str, Any]:
+        """Get adjacency events (link up/down, link cost changes, SRv6 and SR changes), oldest first.
 
         Args:
             start_time: Start time in ISO format (e.g., "2025-06-30T20:00:00Z")
             end_time: End time in ISO format
             last_minutes: Number of minutes to look back (overrides start_time/end_time)
-        
+            page: Page number (1-indexed)
+            per_page: Events per page
+
         Returns:
-            Dictionary with keys:
-            - all_host_up_down_events: List of all host up/down events
-            - single_host_up_events: List of host up events
-            - single_host_down_events: List of host down events
-            - adjacency_cost_change_events: List of link cost change events
-            - srv6_events: List of SRv6 locator and End.X events
+            Dictionary with:
+            - items: Event objects; the kind is event_name, the state event_status
+            - pagination: page, per_page, total, total_pages
         """
-        params = {}
-        if last_minutes:
-            params['last_minutes'] = last_minutes
-        else:
-            if start_time:
-                params['start_time'] = start_time
-            if end_time:
-                params['end_time'] = end_time
-        
-        response = self._client.get(
-            f'/events/{self.graph_time}/adjacency',
-            params=params
-        )
-        events_data = response.json()
-        
-        result = {
-            'all_host_up_down_events': [],
-            'single_host_up_events': [],
-            'single_host_down_events': [],
-            'adjacency_cost_change_events': [],
-            'srv6_events': []
-        }
-        
-        if 'all_host_up_down_events' in events_data:
-            result['all_host_up_down_events'] = [
-                Event(e) for e in events_data['all_host_up_down_events']
-            ]
-        
-        if 'single_host_up_events' in events_data:
-            result['single_host_up_events'] = [
-                Event(e) for e in events_data['single_host_up_events']
-            ]
-        
-        if 'single_host_down_events' in events_data:
-            result['single_host_down_events'] = [
-                Event(e) for e in events_data['single_host_down_events']
-            ]
-        
-        if 'adjacency_cost_change_events' in events_data:
-            result['adjacency_cost_change_events'] = [
-                Event(e) for e in events_data['adjacency_cost_change_events']
-            ]
+        return self._get_events_page('adjacency', start_time, end_time, last_minutes, page, per_page)
 
-        if 'srv6_events' in events_data:
-            result['srv6_events'] = [Event(e) for e in events_data['srv6_events']]
-
-        return result
-
-    def get_events_timeline(
+    def summary(
         self,
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
         last_minutes: Optional[int] = None,
         page: int = 1,
-        per_page: int = 20
+        per_page: int = 50
     ) -> Dict[str, Any]:
-        """Deprecated: use timeline() instead."""
-        warnings.warn(
-            "EventsManager.get_events_timeline() is deprecated, use .timeline() instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.timeline(
-            start_time=start_time, end_time=end_time, last_minutes=last_minutes,
-            page=page, per_page=per_page)
+        """Tell what changed in a window: per link or prefix how often, between which times, and the longest calm.
 
-    def timeline(
-        self,
-        start_time: Optional[str] = None,
-        end_time: Optional[str] = None,
-        last_minutes: Optional[int] = None,
-        page: int = 1,
-        per_page: int = 20
-    ) -> Dict[str, Any]:
-        """Get adjacency events grouped into chronological time waves.
-
-        Each wave is a burst of events separated from the next by a calm gap,
-        with a per-wave summary (no nested event arrays). To fetch a wave's
-        individual events, re-query adjacency() with the wave's
-        start_ts/end_ts. Field reference and pattern (outage/flap/up) meanings:
-        https://docs.topolograph.com/monitoring/events-timeline/
+        Reads adjacency up/down, IGP cost changes of links, prefix up/down and prefix
+        cost changes. To read the events of an item, pass its start_time and end_time
+        to adjacency() and networks().
 
         Args:
             start_time: Start time in ISO format (e.g., "2025-06-30T20:00:00Z")
             end_time: End time in ISO format
             last_minutes: Number of minutes to look back (overrides start_time/end_time)
-            page: Page number (1-indexed) over the waves list
-            per_page: Number of waves per page
+            page: Page number (1-indexed)
+            per_page: Items per page
 
         Returns:
             Dictionary with keys:
             - graph_time, watcher_name
-            - gap_multiplier, median_gap_sec: how the grouping was computed
-            - waves: list of wave summaries, each with wave_number, start_ts,
-              end_ts (ISO 8601, reusable as start_time/end_time), duration_sec,
-              event_count, distinct_devices, trigger_device,
-              pattern (outage/flap/up), converged (recovery seen within the
-              queried window; a recovery after end_time is not counted)
+            - items: the objects that are down now first, then the most changed. Each has
+              event_object (a Link or a Network), event_status (the state at the end of the
+              window, "up" or "down", or "changed" for a cost), count (how often it went down, or
+              came up if it only came up; for a cost, how often it changed), start_time and
+              end_time (its first and last change in the window) and longest_calm_sec
+              (whole seconds from a recovery to the next down, for a cost between two
+              changes; None when count is below 2)
             - pagination: page, per_page, total, total_pages
         """
         params = {'page': page, 'per_page': per_page}
@@ -270,7 +202,7 @@ class EventsManager:
                 params['end_time'] = end_time
 
         response = self._client.get(
-            f'/events/{self.graph_time}/adjacency/timeline',
+            f'/events/{self.graph_time}/summary',
             params=params
         )
         return response.json()

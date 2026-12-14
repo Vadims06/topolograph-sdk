@@ -18,9 +18,9 @@ class Node:
             data: Node data from API
             manager: Optional NodesManager reference for update methods
         """
-        self.id = data.get('id')
-        self.name = data.get('name')
-        self.attributes = {k: v for k, v in data.items() if k not in ('id', 'name')}
+        self.id = data.get('node_id')
+        self.name = data.get('node_id')
+        self.attributes = {k: v for k, v in data.items() if k != 'node_id'}
         self._manager = manager
     
     def update(self, **attributes) -> 'Node':
@@ -67,7 +67,7 @@ class NodesManager(QueryManager):
     Filters: protocol (graph-level: ospf, ospfv3, isis, yaml; bgp returns BGP
     routers narrowed by vni=, vrf= or rt=), watcher, area, and vertex
     attributes such as name='10.0.0.1', location='dc1', abr=True (OSPF),
-    overload=True (IS-IS). Rows: node_id, display_name, hostname, systemid,
+    overload=True (IS-IS). Rows: node_id, display_name, systemid, router_id, hostname,
     networks_count, areas, node_attributes; BGP routers carry can_build_path.
     """
 
@@ -123,10 +123,9 @@ class NodesManager(QueryManager):
         except NotFoundError:
             return None
         node_data = response.json()
-        if isinstance(node_data, dict) and 'id' not in node_data:
-            # older servers (pre-canonical-id) don't echo an id -- fall back
-            # to what was requested rather than leaving it unset.
-            node_data['id'] = node_id
+        if isinstance(node_data, dict) and 'node_id' not in node_data:
+            # an older server does not echo the key; fall back to what was requested
+            node_data['node_id'] = node_id
         return Node(node_data, manager=self)
     
     def update(self, node_id: str, attributes: Dict[str, Any]) -> Node:

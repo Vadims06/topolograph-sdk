@@ -47,12 +47,14 @@ try:
     print(f'  LSP "{lsp["name"]}"  {src} -> {dst}')
     print(f'     bandwidth : {lsp["bandwidth"]}')
     print(f'     placed    : {primary["placed"]}   cost {primary["cost"]}')
-    print(f'     path      : {" -> ".join(primary["path"])}\n')
+    path = primary.get('path')
+    names = " -> ".join(node['display_name'] for node in path['nodes']) if path else 'unplaced'
+    print(f'     path      : {names}\n')
 
     # 2a) On the demo topology, 500M fits the reservable bandwidth.
     ok = graph.cspf_path(src, dst, bandwidth='500M', metric_type='te')
     status = 'PLACED' if ok['cost'] is not None else 'UNPLACED'
-    print(f'  CSPF  bw=500M   {status:<10} cost {ok["cost"]}, {len(ok["path"])} hops')
+    print(f'  CSPF  bw=500M   {status:<10} cost {ok["cost"]}, {len(ok["paths"][0]["links"]) if ok["paths"] else 0} hops')
 
     # 2b) On the demo topology, 20G exceeds available bandwidth on every path.
     bad = graph.cspf_path(src, dst, bandwidth='20G', metric_type='te')

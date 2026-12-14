@@ -144,26 +144,26 @@ def test_route_summary_state_and_compare_paths():
     ]
 
 
-def test_events_timeline_uses_the_events_endpoint():
+def test_events_list_asks_for_a_page_of_the_events_endpoint():
     client = _Client()
 
-    _bgp_graph(client).events.timeline(last_minutes=15, event_name="peer_down")
+    _bgp_graph(client).events.list(last_minutes=15, event_name="peer_down", page=2, per_page=20)
 
     assert client.calls == [
         ("get", "/bgp-graph/bgp-epoch/events",
-         {"params": {"last_minutes": 15, "event_name": "peer_down"}}),
+         {"params": {"page": 2, "per_page": 20, "last_minutes": 15, "event_name": "peer_down"}}),
     ]
 
 
-def test_events_timeline_with_an_explicit_window_omits_last_minutes():
+def test_events_list_with_an_explicit_window_omits_last_minutes():
     client = _Client()
 
-    _bgp_graph(client).events.timeline(
+    _bgp_graph(client).events.list(
         start_time="2026-08-30T09:00:00Z", end_time="2026-08-30T10:00:00Z")
 
     assert client.calls == [
         ("get", "/bgp-graph/bgp-epoch/events",
-         {"params": {"start_time": "2026-08-30T09:00:00Z",
+         {"params": {"page": 1, "per_page": 50, "start_time": "2026-08-30T09:00:00Z",
                      "end_time": "2026-08-30T10:00:00Z"}}),
     ]
 
@@ -308,12 +308,11 @@ def test_nodes_list_is_a_deprecated_alias_of_nodes_filter():
 
 
 @pytest.mark.parametrize("deprecated_method, path_suffix, params", [
-    ("get_network_events", "networks", {"last_minutes": 30}),
-    ("get_adjacency_events", "adjacency", {"last_minutes": 30}),
-    ("get_events_timeline", "adjacency/timeline", {"page": 1, "per_page": 20, "last_minutes": 30}),
+    ("get_network_events", "networks", {"page": 1, "per_page": 50, "last_minutes": 30}),
+    ("get_adjacency_events", "adjacency", {"page": 1, "per_page": 50, "last_minutes": 30}),
 ])
 def test_event_methods_have_deprecated_aliases(deprecated_method, path_suffix, params):
-    client = _Client()
+    client = _Client({"items": [], "pagination": {}, "graph_time": "igp-time"})
     events = _graph(client).events
 
     with pytest.deprecated_call():

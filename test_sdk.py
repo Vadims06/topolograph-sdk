@@ -142,7 +142,7 @@ def test_graph_operations(client):
         networks = graph.networks.get_all()
         print(f"✓ Found {len(networks)} networks")
         if networks:
-            print(f"  First network: {networks[0].network}")
+            print(f"  First network: {networks[0].prefix}")
         
         # Test path computation if we have nodes
         if len(nodes) >= 2:
@@ -152,15 +152,14 @@ def test_graph_operations(client):
             path = graph.paths.shortest(src, dst)
             print(f"✓ Path computed (cost: {path.cost})")
             if path.paths:
-                print(f"  Path: {' -> '.join(path.paths[0])}")
+                print(f"  Path: {' -> '.join(node['display_name'] for node in path.paths[0]['nodes'])}")
         
         # Get events
         print("\nGetting events...")
         network_events = graph.events.networks(last_minutes=60)
         adjacency_events = graph.events.adjacency(last_minutes=60)
-        print(f"✓ Network events: {len(network_events['network_up_down_events'])} up/down, "
-              f"{len(network_events['network_cost_change_events'])} cost changes")
-        print(f"✓ Adjacency events: {len(adjacency_events['all_host_up_down_events'])} total")
+        print(f"✓ Network events: {network_events['pagination']['total']} total")
+        print(f"✓ Adjacency events: {adjacency_events['pagination']['total']} total")
         
         return True
     

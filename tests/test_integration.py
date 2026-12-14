@@ -128,15 +128,15 @@ class TestSDKIntegration:
         network_events = graph.events.networks(last_minutes=60)
         
         assert network_events is not None
-        assert 'network_up_down_events' in network_events
-        assert 'network_cost_change_events' in network_events
+        assert 'items' in network_events
+        assert 'pagination' in network_events
         
         # Get adjacency events
         adjacency_events = graph.events.adjacency(last_minutes=60)
         
         assert adjacency_events is not None
-        assert 'all_host_up_down_events' in adjacency_events
-        assert 'adjacency_cost_change_events' in adjacency_events
+        assert 'items' in adjacency_events
+        assert 'pagination' in adjacency_events
     
     def test_find_networks(self, client):
         """Test finding networks."""
@@ -155,7 +155,7 @@ class TestSDKIntegration:
         if networks:
             # Try to find network by first network's address
             first_network = networks[0]
-            found = graph.networks.find_by_network(first_network.network)
+            found = graph.networks.find_by_network(first_network.prefix)
             assert found is not None
 
     def test_edges_list(self, client):

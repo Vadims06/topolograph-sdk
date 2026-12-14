@@ -29,7 +29,6 @@ class Graph:
         self.protocols = data.get('protocols') or ([data['protocol']] if data.get('protocol') else [])
         self.watcher_name = data.get('watcher_name')
         self.is_from_watcher = data.get('is_from_watcher', False)
-        self.is_monitored = data.get('is_monitored', self.is_from_watcher)
         self.is_live = data.get('is_live', False)
         self.hosts = data.get('hosts', {})
         self.networks_data = data.get('networks', {})
@@ -84,9 +83,9 @@ class Graph:
         
         Returns:
             Dictionary with status information including:
-            - status: ok, warning, critical, or no_monitoring_data
-            - details: is_monitored, is_connected, event counts, and
-              top_unstable_devices (top-N {device, event_count} sorted desc)
+            - status: ok, warning, critical, or no_monitoring_data (no watcher monitors the graph)
+            - details: is_connected, event counts, and
+              top_unstable_devices (top-N Node objects, each with event_count, sorted desc)
         """
         response = self._client.get(f'/graph/{self.graph_time}/status')
         return response.json()
@@ -108,7 +107,9 @@ class Graph:
         
         Returns:
             Dictionary with:
-            - items: List of network dictionaries with subnet, termination_points, is_backuped, cost, area
+            - items: Network objects {type, prefix, is_backuped, areas,
+              advertised_by: [{type, node_id, display_name, systemid, router_id, cost, area,
+                metric_type}]}
             - pagination: Dictionary with page, per_page, total, total_pages
         """
         params = {
@@ -145,19 +146,23 @@ class Graph:
                        overload=overload, attached=attached, maxmetric=maxmetric, at=at)
         return self.nodes._page(filters, page, per_page)
     
-    def areas_list(self) -> Dict[str, Any]:
+    def areas_list(self, at: Optional[str] = None) -> Dict[str, Any]:
         """Get list of areas (no pagination needed, typically < 20 areas).
 
         Works for both OSPF and IS-IS graphs.
-        OSPF: area_id is "0", "1", or dotted quad; is_backbone is included.
-        IS-IS: area_id is the IS-IS area address string ("49.0001"); is_backbone is omitted.
+        OSPF: area is dotted decimal ("0.0.0.0"); is_backbone is True or False.
+        IS-IS: area is the IS-IS area address string ("49.0001"); is_backbone is None.
+
+        Args:
+            at: ISO 8601 moment; areas of the graph with watcher events applied up to it.
 
         Returns:
             Dictionary with:
-            - items: List of area dicts with area_id, nodes_count, networks_count,
-                     and is_backbone (OSPF only)
+            - items: List of area dicts with area, nodes_count, networks_count,
+                     and is_backbone (None for IS-IS)
         """
-        response = self._client.get(f'/graph/{self.graph_time}/areas')
+        params = {'at': at} if at is not None else {}
+        response = self._client.get(f'/graph/{self.graph_time}/areas', params=params)
         return response.json()
     
     def vrfs(
@@ -172,8 +177,8 @@ class Graph:
             rd: keep only VRFs with this route distinguisher.
 
         Returns:
-            Dictionary with 'items': list of VRF dicts (name, router_id, rd,
-            families with import/export route targets).
+            Dictionary with 'items': list of VRF dicts (name, node (the
+            router, a Node), rd, families with import/export route targets).
         """
         params: Dict[str, Any] = {}
         if router_id:
@@ -230,7 +235,8 @@ class Graph:
         Supports exact match (e.g. weight=10) and range operators __gt, __lt, __gte, __lte
         for numeric/float attributes (e.g. temetric__gt=100, unreserved_bw_0__lt=1000000000).
         TE attributes when present: temetric, admin_group, max_link_bw, max_rsrv_link_bw,
-        unreserved_bw_0 through unreserved_bw_7. IS-IS: isis_level=1 or 2.
+        unreserved_bw_0 through unreserved_bw_7. IS-IS: isis_level=1 or 2, which also keeps a link in both levels;
+        a link names its levels in `isis_levels` ([1, 2] for both, None outside IS-IS).
         Arbitrary user-defined attributes (e.g. isp_provider='verizon') are also supported.
 
         Args:
@@ -238,7 +244,7 @@ class Graph:
             dst_node: Filter edges by destination node name.
             protocol: Graph-level filter (ospf, ospfv3, isis, yaml).
             watcher: Graph-level filter — True for watcher-uploaded, False for manually parsed.
-            area: Graph-level filter by area (e.g. "0", "0.0.0.1", "49.0001").
+            area: Graph-level filter by area in any spelling (e.g. "0", "0.0.0.0", "49.0001").
             include: Extra MPLS-TE fields, hidden by default: 'lsp_left_bw' (how much TE
                 bandwidth is left per edge after accounting for placed LSP tunnels —
                 lsp_left_bw_0..7 plus a human-readable lsp_reserved_bw/lsp_left_bw/
@@ -246,8 +252,7 @@ class Graph:
                 LSP tunnels traverse this edge), 'is_te_link' (true when the link
                 advertises at least one optional TE value: TE metric, admin group,
                 max/reservable/unreserved bandwidth or SRLG; a zero counts, interface
-                and neighbor addresses do not), 'edge_key' (stable identity, needed for lsps_list(via_edge_key=)
-                on parallel/ECMP edges).
+                and neighbor addresses do not), 'edge_key' (always present now; accepted for older servers).
             page: Page number (default: 1).
             per_page: Items per page (default: 50).
             is_te_link: True keeps only TE links, False only links that are not.
@@ -258,7 +263,8 @@ class Graph:
 
         Returns:
             Dictionary with:
-            - items: List of edge dictionaries with src, dst, weight, and optional TE/IS-IS/user attrs
+            - items: Link objects {type, edge_key, src: Node, dst: Node,
+              local_ip_address, remote_ip_address, cost} plus optional TE/IS-IS/user attrs
             - pagination: Dictionary with page, per_page, total, total_pages
         """
         params: Dict[str, Any] = {'page': page, 'per_page': per_page}
@@ -405,6 +411,11 @@ class Graph:
         (which constraints block it), cost (total path metric, null when
         unplaced).
 
+        Each tunnel is an lsp object `{type: 'lsp', name, src, dst}` (src and
+        dst are Nodes) with its settings. A path's `path` is a Path
+        `{cost, nodes, links}`, or None while unplaced; it is present when
+        include_path is set. `observed_sessions[].head_end` is a Node.
+
         reason_code distinguishes the two failures that need opposite fixes:
         'disconnected' means no path exists even with every constraint lifted,
         so the topology must be repaired; 'constraints_unsatisfiable' means a
@@ -417,9 +428,9 @@ class Graph:
             status: 'placed' or 'unplaced' — keep only paths matching.
             via_node: Keep only paths whose CSPF-computed path visits this node.
             via_edge: 'srcNode,dstNode' — keep only paths traversing this hop.
-            via_edge_key: Exact stable edge_key (from edges_list(include=['edge_key']))
+            via_edge_key: Exact stable edge_key (from edges_list)
                 — disambiguates parallel/ECMP edges that via_edge alone cannot.
-            include_path: Also return each path's expanded node-name path
+            include_path: Also return each path's `path` (Path object)
                 (omitted by default to keep the list light with many tunnels).
         """
         params: Dict[str, Any] = {}
@@ -437,11 +448,11 @@ class Graph:
         return self._client.get(f'/graph/{self.graph_time}/lsps', **kwargs).json()
 
     def lsp(self, name: str) -> Dict[str, Any]:
-        """Get one MPLS TE LSP tunnel by name (always includes each path's expanded path)."""
+        """Get one MPLS TE LSP tunnel by name (always includes each path's `path`, a Path or None)."""
         return self._client.get(f'/graph/{self.graph_time}/lsps/{name}').json()
 
     def add_lsp(self, lsp: Dict[str, Any]) -> Dict[str, Any]:
-        """Add an MPLS TE LSP tunnel."""
+        """Add an MPLS TE LSP tunnel; the answer is the lsp object with its settings."""
         return self._client.post(f'/graph/{self.graph_time}/lsps', json=lsp).json()
 
     def update_lsp(self, name: str, **changes: Any) -> Dict[str, Any]:
@@ -467,7 +478,7 @@ class Graph:
         admin_include_all: Optional[List[str]] = None,
         srlg_exclude: Optional[List[int]] = None,
         setup_priority: int = 7,
-        level: Optional[int] = None,
+        isis_level: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Constrained-shortest-path (CSPF) feasibility check between two nodes.
 
@@ -482,7 +493,7 @@ class Graph:
                 it is an affinity name.
             admin_include_any: Admin groups of which a link must carry at least one.
             admin_include_all: Admin groups a link must all carry.
-            level: Restrict the path to IS-IS level 1 or 2 (RFC 1195 S1.2: L1
+            isis_level: Restrict the path to IS-IS level 1 or 2 (RFC 1195 S1.2: L1
                 and L2 are independent topologies, so a link whose TE data was
                 only advertised at the other level cannot carry a real
                 single-level RSVP-TE session). Omit for no level restriction.
@@ -491,9 +502,12 @@ class Graph:
                 storage, or is a YAML diagram).
 
         Returns:
-            Dictionary with 'path' (list of node names, empty if none satisfies
-            the constraints), 'cost' (null if unplaced), 'reason' (why
-            placement failed; empty string on success). The reason tells a
+            Dictionary {from: Node, to: Node, requested_from?, requested?, cost,
+            paths: [Path], reason, reason_code?, binding_constraints?}: an end the
+            graph has no router for is not a Node but stays as sent in `requested_from`
+            (source) or `requested` (target). `paths` is empty when none
+            satisfies the constraints, `cost` is null then, `reason` says why
+            (empty string on success). The reason tells a
             severed topology apart from an over-strict request, so it is never
             attributed to the constraints when no path exists without them.
         """
@@ -508,8 +522,8 @@ class Graph:
             params['admin_include_all'] = ','.join(admin_include_all)
         if srlg_exclude:
             params['srlg_exclude'] = ','.join(str(value) for value in srlg_exclude)
-        if level is not None:
-            params['level'] = level
+        if isis_level is not None:
+            params['isis_level'] = isis_level
         response = self._client.get(
             f'/graph/{self.graph_time}/cspf-path/{node_a}/{node_b}', params=params)
         return response.json()
@@ -546,7 +560,7 @@ class GraphsManager:
         Args:
             latest: If True, return only the latest graph (default: True)
             protocol: Filter by protocol (ospf, ospfv3, isis, yaml)
-            area: Filter by area number
+            area: Filter by area, in any spelling ("0", "0.0.0.0", "49.0001")
             is_monitored: True = only watcher-received graphs, False = only manually uploaded
             name: Case-insensitive substring over graph_time or watcher_name
 
@@ -586,7 +600,7 @@ class GraphsManager:
 
         Args:
             protocol: Filter by protocol (ospf, ospfv3, isis, yaml)
-            area: Filter by area number
+            area: Filter by area, in any spelling ("0", "0.0.0.0", "49.0001")
             is_monitored: True = only watcher-received graphs, False = only manually uploaded
             name: Case-insensitive substring over graph_time or watcher_name (e.g. "before_maintenance")
             latest_only: Return only the single newest graph among those matching the filters
@@ -594,7 +608,7 @@ class GraphsManager:
             per_page: Items per page
 
         Returns:
-            List of Graph objects (each exposing is_monitored and is_live)
+            List of Graph objects (each exposing is_from_watcher and is_live)
         """
         params: Dict[str, Any] = {'page': page, 'per_page': per_page}
         if protocol:

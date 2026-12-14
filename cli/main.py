@@ -199,13 +199,14 @@ def path(
             path_result = graph.paths.shortest(src, dst)
         
         console.print(f"[green]Shortest Path (Cost: {path_result.cost}):[/green]")
-        for i, path_nodes in enumerate(path_result.paths, 1):
-            console.print(f"  [cyan]Path {i}:[/cyan] {' -> '.join(path_nodes)}")
+        for i, path_object in enumerate(path_result.paths, 1):
+            names = ' -> '.join(node['display_name'] for node in path_object['nodes'])
+            console.print(f"  [cyan]Path {i}:[/cyan] {names}")
         
-        if path_result.unbackup_paths:
-            console.print(f"\n[yellow]Unbackup Paths:[/yellow]")
-            for i, path_nodes in enumerate(path_result.unbackup_paths, 1):
-                console.print(f"  [yellow]Path {i}:[/yellow] {' -> '.join(path_nodes)}")
+        if path_result.links_without_backup:
+            console.print(f"\n[yellow]Links without backup:[/yellow]")
+            for link in path_result.links_without_backup:
+                console.print(f"  [yellow]{link['src']['display_name']} -> {link['dst']['display_name']}[/yellow]")
     
     except Exception as e:
         console.print(f"[red]Error: {e}[/red]")
