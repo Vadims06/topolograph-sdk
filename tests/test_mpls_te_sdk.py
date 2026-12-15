@@ -158,6 +158,32 @@ def test_paths_shortest_with_lsps_sets_query_param():
     ]
 
 
+@pytest.mark.parametrize('compression', ['auto', 'none', 'next', 'replace'])
+def test_paths_shortest_sends_compression(compression):
+    client = _Client()
+    graph = Graph(client, {'graph_time': 'graph-time'})
+
+    graph.paths.shortest('R1', 'R2', compression=compression)
+
+    assert client.calls == [
+        ('get', '/graph/graph-time/path/R1/R2', {'params': {'compression': compression}}),
+    ]
+
+
+def test_paths_shortest_network_sends_compression():
+    client = _Client()
+    graph = Graph(client, {'graph_time': 'graph-time'})
+
+    graph.paths.shortest_network('192.1.112.99', '192.1.213.0/24', compression='replace')
+
+    assert client.calls == [
+        ('get', '/graph/graph-time/path/network', {'params': {
+            'src_ip_or_network': '192.1.112.99', 'dst_ip_or_network': '192.1.213.0/24',
+            'compression': 'replace',
+        }}),
+    ]
+
+
 def test_paths_shortest_network():
     client = _Client()
     graph = Graph(client, {'graph_time': 'graph-time'})

@@ -55,7 +55,8 @@ class PathsManager:
         self.graph_time = graph_time
 
     def shortest(self, src_node: str, dst_node: str, with_lsps: bool = False,
-                 at: Optional[str] = None, mt_id: Optional[int] = None) -> Path:
+                 at: Optional[str] = None, mt_id: Optional[int] = None,
+                 compression: Optional[str] = None) -> Path:
         """Compute the shortest path between two nodes.
 
         Plain IGP shortest path by default. For "what if this link is down"
@@ -71,6 +72,8 @@ class PathsManager:
                 given the tunnels currently in the graph, not the plain IGP
                 path. Off by default (a signaled LSP does not redirect
                 traffic on its own without autoroute configured on the tunnel).
+            compression: SRv6 SID list format: auto, none, next or replace.
+                Absent means next; the format used is compressed.compression.
 
         Returns:
             Path object
@@ -82,6 +85,8 @@ class PathsManager:
             params['at'] = at
         if mt_id is not None:
             params['mt_id'] = mt_id
+        if compression is not None:
+            params['compression'] = compression
         response = self._client.get(
             f'/graph/{self.graph_time}/path/{src_node}/{dst_node}', params=params)
         return Path(response.json())
@@ -109,7 +114,8 @@ class PathsManager:
         return response.json()
 
     def shortest_network(self, src_ip_or_network: str, dst_ip_or_network: str,
-                         at: Optional[str] = None, mt_id: Optional[int] = None) -> Path:
+                         at: Optional[str] = None, mt_id: Optional[int] = None,
+                         compression: Optional[str] = None) -> Path:
         """Compute the shortest path between two IP addresses or networks.
 
         Args:
@@ -117,6 +123,7 @@ class PathsManager:
             dst_ip_or_network: Destination IP address or network
             at: ISO 8601 moment; the path in the graph with watcher events applied up to it.
             mt_id: IS-IS topology the path runs in, 0..4095 (server default 0).
+            compression: SRv6 SID list format: auto, none, next or replace.
 
         Returns:
             Path object
@@ -129,6 +136,8 @@ class PathsManager:
             params['at'] = at
         if mt_id is not None:
             params['mt_id'] = mt_id
+        if compression is not None:
+            params['compression'] = compression
         response = self._client.get(f'/graph/{self.graph_time}/path/network', params=params)
         return Path(response.json())
 
