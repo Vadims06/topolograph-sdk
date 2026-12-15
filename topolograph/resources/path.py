@@ -12,7 +12,8 @@ class Path:
         Args:
             data: Path answer from API. `from_` and `to` are Node objects
                 (Network objects for `shortest_network`); each item of `paths`
-                is {cost, nodes: [Node], links: [Link], matched?, sid_list?}.
+                is {cost, nodes: [Node], links: [Link], matched?, sid_list?};
+                each SID of sid_list is {type: sid, sid, behavior, kind, nodes: [Node]}.
         """
         self.raw = data
         self.from_ = data.get('from')
