@@ -202,6 +202,9 @@ path = graph.paths.shortest_network("192.168.1.1", "192.168.2.1")
 # Path as of a moment (watcher events applied up to it); not with with_lsps
 path = graph.paths.shortest("1.1.1.1", "2.2.2.2", at="2026-11-01T10:00:00Z")
 
+# SRv6 SID list format: auto, none, next (default) or replace; also for shortest_network
+path = graph.paths.shortest("1.1.1.1", "2.2.2.2", compression="replace")
+
 # Whole-network impact of a one-direction cost change
 impact = graph.paths.what_if(changed_costs={"R1|R2|ord:0": 20})
 print(impact["result"]["links_total"])  # {"increase": ..., "decrease": ...}
