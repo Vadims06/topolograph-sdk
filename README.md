@@ -205,6 +205,9 @@ path = graph.paths.shortest("1.1.1.1", "2.2.2.2", at="2026-11-01T10:00:00Z")
 # SRv6 SID list format: auto, none, next (default) or replace; also for shortest_network
 path = graph.paths.shortest("1.1.1.1", "2.2.2.2", compression="replace")
 
+# SID lists are read in the IS-IS topology of the path: pass the one the locators are in
+path = graph.paths.shortest("1.1.1.1", "2.2.2.2", mt_id=2)
+
 # Whole-network impact of a one-direction cost change
 impact = graph.paths.what_if(changed_costs={"R1|R2|ord:0": 20})
 print(impact["result"]["links_total"])  # {"increase": ..., "decrease": ...}
