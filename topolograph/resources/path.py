@@ -73,6 +73,8 @@ class PathsManager:
                 given the tunnels currently in the graph, not the plain IGP
                 path. Off by default (a signaled LSP does not redirect
                 traffic on its own without autoroute configured on the tunnel).
+            mt_id: IS-IS topology the path runs in, 0..4095 (server default 0). SID lists are
+                read in it and are null when it has no locators, so pass the locators' topology.
             compression: SRv6 SID list format: auto, none, next or replace.
                 Absent means next; the format used is compressed.compression.
 
