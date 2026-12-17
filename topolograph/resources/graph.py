@@ -324,7 +324,8 @@ class Graph:
             src: Source node name.
             dst: Destination node name.
             **attributes: Edge attributes, e.g. weight=10, temetric=7, admin_group='0x1',
-                srlg=[100], max_rsrv_link_bw=1.25e7.
+                srlg=[100], max_rsrv_link_bw=1.25e7. An admin group is returned as
+                0x and eight hex digits: '0x1' comes back as '0x00000001'.
 
         Returns:
             The new edge, with the `edge_key` it was given.
