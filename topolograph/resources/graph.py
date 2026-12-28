@@ -24,6 +24,8 @@ class Graph:
         """
         self._client = client
         self.graph_time = data.get('graph_time')
+        self.name = data.get('name')
+        self.slug = data.get('slug')
         self.timestamp = data.get('timestamp')
         # older servers send the single IGP as `protocol`
         self.protocols = data.get('protocols') or ([data['protocol']] if data.get('protocol') else [])
@@ -563,7 +565,7 @@ class GraphsManager:
             protocol: Filter by protocol (ospf, ospfv3, isis, yaml)
             area: Filter by area, in any spelling ("0", "0.0.0.0", "49.0001")
             is_monitored: True = only watcher-received graphs, False = only manually uploaded
-            name: Case-insensitive substring over graph_time or watcher_name
+            name: Case-insensitive substring over graph_time, watcher_name or name
 
         Returns:
             Graph object or None if not found
@@ -603,7 +605,7 @@ class GraphsManager:
             protocol: Filter by protocol (ospf, ospfv3, isis, yaml)
             area: Filter by area, in any spelling ("0", "0.0.0.0", "49.0001")
             is_monitored: True = only watcher-received graphs, False = only manually uploaded
-            name: Case-insensitive substring over graph_time or watcher_name (e.g. "before_maintenance")
+            name: Case-insensitive substring over graph_time, watcher_name or name (e.g. "before_maintenance")
             latest_only: Return only the single newest graph among those matching the filters
             page: Page number, 1-indexed
             per_page: Items per page
@@ -632,7 +634,7 @@ class GraphsManager:
         """Get a specific graph by graph_time.
         
         Args:
-            graph_time: Graph time identifier
+            graph_time: Graph time identifier, or the graph's slug
         
         Returns:
             Graph object
@@ -647,7 +649,7 @@ class GraphsManager:
         """Delete a graph by graph_time.
         
         Args:
-            graph_time: Graph time identifier
+            graph_time: Graph time identifier, or the graph's slug
         """
         self._client.delete(f'/graph/{graph_time}')
     
