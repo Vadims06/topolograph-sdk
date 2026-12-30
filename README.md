@@ -110,7 +110,9 @@ cp inventory.yaml.example inventory.yaml
 graphs = topo.graphs.list(protocol="ospf")
 
 # Get specific graph
-graph = topo.graphs.get_by_time("2024-01-15T10:30:00Z")
+graph = topo.graphs.get_by_time("18Jan2026_15h53m13s_3_hosts")
+# or by its slug, which a refresh or a rename does not change
+graph = topo.graphs.get_by_time("k7f3m9qa")
 
 # Nodes: all(), filter(**kw), get(name=...), count(**kw); pages are fetched while iterating
 for node in graph.nodes.all():

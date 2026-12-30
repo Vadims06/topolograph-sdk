@@ -1,3 +1,11 @@
+# Release Notes - topolograph-sdk v1.2.0
+
+Requires Topolograph 3.3.0 for names and slugs. With an earlier server `name` and `slug` are `None`.
+
+- `graph.name` is the name you gave the graph, `graph.slug` its short identifier, which a refresh or a rename does not change.
+- `topo.graphs.get_by_time("k7f3m9qa")` and `topo.graphs.delete(...)` take the slug as well as `graph_time`.
+- The `name` filter of `topo.graphs.list()` and `get()` also searches the graph's name.
+
 # Release Notes - topolograph-sdk v1.1.0
 
 Requires Topolograph 3.2.2 for the new arguments.
