@@ -230,6 +230,7 @@ class Graph:
         per_page: int = 50,
         is_te_link: Optional[bool] = None,
         at: Optional[str] = None,
+        admin_include_all: Optional[List[str]] = None,
         **edge_query_params: Union[str, int, float]
     ) -> Dict[str, Any]:
         """Get paginated list of edges with optional filters and TE link attribute querying.
@@ -260,13 +261,19 @@ class Graph:
             is_te_link: True keeps only TE links, False only links that are not.
                 Any other type is rejected by the server with HTTP 400.
             at: ISO 8601 moment; edges with watcher events applied up to it.
+            admin_include_all: Admin groups a link must carry, all of them: bit numbers of its
+                mask (['5'] finds every link with 0x00000020 set), affinity names on a YAML
+                diagram. The same meaning as in `cspf_path`.
             **edge_query_params: Per-edge attribute filters. Exact match or range suffix
                 (e.g. weight=10, temetric__gt=100, unreserved_bw_0__lt=1e9).
 
         Returns:
             Dictionary with:
             - items: Link objects {type, edge_key, src: Node, dst: Node,
-              local_ip_address, remote_ip_address, cost} plus optional TE/IS-IS/user attrs
+              local_ip_address, remote_ip_address, cost} plus optional TE/IS-IS/user attrs,
+              among them `admin_groups` (['4', '5']) and, for an IS-IS link of a multi-topology,
+              `mt_metrics` (its metric per topology, {'0': 10, '2': 20}; no key '0' means the
+              link is not in the standard one)
             - pagination: Dictionary with page, per_page, total, total_pages
         """
         params: Dict[str, Any] = {'page': page, 'per_page': per_page}
@@ -286,6 +293,8 @@ class Graph:
             params['is_te_link'] = str(is_te_link).lower()
         if at is not None:
             params['at'] = at
+        if admin_include_all:
+            params['admin_include_all'] = ','.join(admin_include_all)
         params.update(edge_query_params)
         response = self._client.get(f'/graph/{self.graph_time}/edges', params=params)
         return response.json()
@@ -561,7 +570,7 @@ class GraphsManager:
         """Retrieve a graph.
 
         Args:
-            latest: If True, return only the latest graph (default: True)
+            latest: If True, return the newest graph of all that match (default: True)
             protocol: Filter by protocol (ospf, ospfv3, isis, yaml)
             area: Filter by area, in any spelling ("0", "0.0.0.0", "49.0001")
             is_monitored: True = only watcher-received graphs, False = only manually uploaded
@@ -606,7 +615,8 @@ class GraphsManager:
             area: Filter by area, in any spelling ("0", "0.0.0.0", "49.0001")
             is_monitored: True = only watcher-received graphs, False = only manually uploaded
             name: Case-insensitive substring over graph_time, watcher_name or name (e.g. "before_maintenance")
-            latest_only: Return only the single newest graph among those matching the filters
+            latest_only: Return only the newest graph of each network among those matching the filters: one per
+                watcher, and for uploads one per set of routers
             page: Page number, 1-indexed
             per_page: Items per page
 

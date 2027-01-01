@@ -63,6 +63,13 @@ def test_lsps_list_with_filters_builds_query_params():
     )]
 
 
+def test_edges_list_asks_for_links_by_their_admin_groups():
+    client = _Client()
+    Graph(client, {'graph_time': 'graph-time'}).edges_list(admin_include_all=['4', '5'])
+
+    assert client.calls[-1] == ('get', '/graph/graph-time/edges', {'params': {'page': 1, 'per_page': 50, 'admin_include_all': '4,5'}})
+
+
 def test_edges_list_include_param():
     client = _Client()
     graph = Graph(client, {'graph_time': 'graph-time'})

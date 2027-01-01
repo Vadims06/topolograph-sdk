@@ -212,11 +212,13 @@ path = graph.paths.shortest("1.1.1.1", "2.2.2.2", mt_id=2)
 
 # Whole-network impact of a one-direction cost change
 impact = graph.paths.what_if(changed_costs={"R1|R2|ord:0": 20})
-print(impact["result"]["links_total"])  # {"increase": ..., "decrease": ...}
+for topology in impact["result"]["topologies"]:  # one per IS-IS topology; a single one with mt_id 0 otherwise
+    print(topology["mt_id"], topology["connected"], topology["links_total"])
 
 # Impact of a failure on one path, with the paths before and after
 impact = graph.paths.what_if(failed_edges=["R1|R2|ord:0"], src_node="R1", dst_node="0.0.0.0/0")
-print(impact["result"]["paths_before"], impact["result"]["paths_after"])
+for topology in impact["result"]["topologies"]:
+    print(topology["mt_id"], topology["paths_before"], topology["paths_after"])
 
 # Where a head router's SRv6 SID list leads (a list of strings is joined with spaces)
 walk = graph.paths.srv6("R1", ["fc00:0:3:4::", "fc00:0:6::"], to="R6")
