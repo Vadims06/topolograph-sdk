@@ -172,15 +172,17 @@ class PathsManager:
             with_lsps: account for autoroute MPLS-TE tunnels as shortcuts.
             changed_edge_costs: Deprecated, igraph edge ids shift after any
                 edit; use `what_if(src_node=, dst_node=, changed_costs=)`.
-            mt_id: IS-IS topology the walk runs in, 0..4095 (server default 0). A prefix
-                advertised only in another topology is refused with an error naming it.
+            mt_id: IS-IS topology the walk runs in, 0..4095 (server default 0). The
+                `warning` of a no_route answer names the topology that advertises the prefix.
 
         Returns:
             {from, to, rows, paths, overload, status, warning, evidence}:
             one row per routing decision (`router` is a Node, `matched` a
             Network or an LSP, `nexthop` a Node when the next hop is a router of the graph, else
             `nexthop_address`), `paths`
-            the IGP legs, `evidence` naming what the answer rests on.
+            the IGP legs, `evidence` naming what the answer rests on. `status` is
+            delivered, no_route (nothing covers the destination or its router is
+            unreachable; the lists are empty) or max_rounds_exceeded.
         """
         body: Dict[str, Any] = {"destination": destination, "with_lsps": with_lsps}
         if rt is not None:
@@ -235,14 +237,17 @@ class PathsManager:
             src_node, dst_node: Router, hostname, prefix or address (dst_node
                 only); sent as `from`/`to`, they add the paths before and
                 after the change. Both or neither.
-            change: 'increase' or 'decrease', which links `result.links` lists.
-            page, per_page: Page of `result.links`.
-            mt_id: IS-IS topology the analysis runs in, 0..4095 (server default 0).
+            change: 'increase' or 'decrease', which links each topology lists.
+            page, per_page: Page of those links.
+            mt_id: IS-IS topology to answer for, 0..4095; without it the answer
+                has every topology of the graph.
 
         Returns:
-            {result: {connected, subgraphs: [[Node]], links_total: {increase,
-            decrease}, links: [Link + paths_before, paths_after], from?, to?,
-            paths_before?, paths_after?}, pagination}.
+            {result: {from?, to?, topologies: [{mt_id, connected, subgraphs:
+            [[Node]], links_total: {increase, decrease}, links: [Link +
+            paths_before, paths_after], paths_before?, paths_after?}]},
+            pagination}. OSPF and IS-IS without multi-topology have one
+            topology, mt_id 0.
         """
         if not failed_edges and not failed_nodes and not changed_costs:
             raise ValueError("what_if requires failed_edges, failed_nodes, or changed_costs")

@@ -192,11 +192,12 @@ class EventsManager:
             - graph_time, watcher_name
             - items: the objects that are down now first, then the most changed. Each has
               event_object (a Link or a Network), event_status (the state at the end of the
-              window, "up" or "down", or "changed" for a cost), count (how often it went down, or
-              came up if it only came up; for a cost, how often it changed), start_time and
+              window, "up" or "down", or "changed" for a cost), down_count, up_count and
+              change_count (how often it went down, came up and changed its cost; a down_count
+              of 0 means it only appeared), start_time and
               end_time (its first and last change in the window) and longest_calm_sec
               (whole seconds from a recovery to the next down, for a cost between two
-              changes; None when count is below 2)
+              changes; None when that happened fewer than twice)
             - pagination: page, per_page, total, total_pages
         """
         params = {'page': page, 'per_page': per_page}
