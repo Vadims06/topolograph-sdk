@@ -97,7 +97,9 @@ class Graph:
         page: int = 1,
         per_page: int = 20,
         filter_type: str = 'all',
-        at: Optional[str] = None
+        at: Optional[str] = None,
+        prefix: Optional[str] = None,
+        ip_address: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Get paginated list of networks with optional filtering.
         
@@ -106,6 +108,8 @@ class Graph:
             per_page: Items per page (default: 20)
             filter_type: Filter type - 'all', 'backuped_only', or 'non_backuped_only' (default: 'all')
             at: ISO 8601 moment; networks with watcher events applied up to it.
+            prefix: This network only, e.g. "172.19.35.0/24". Not together with ip_address.
+            ip_address: The most specific network the address is in, never a default route.
         
         Returns:
             Dictionary with:
@@ -121,6 +125,10 @@ class Graph:
         }
         if at is not None:
             params['at'] = at
+        if prefix is not None:
+            params['prefix'] = prefix
+        if ip_address is not None:
+            params['ip_address'] = ip_address
         response = self._client.get(f'/graph/{self.graph_time}/networks', params=params)
         return response.json()
     
@@ -230,6 +238,11 @@ class Graph:
         per_page: int = 50,
         is_te_link: Optional[bool] = None,
         at: Optional[str] = None,
+        admin_exclude_any: Optional[List[str]] = None,
+        admin_include_any: Optional[List[str]] = None,
+        admin_include_all: Optional[List[str]] = None,
+        srlg_exclude: Optional[List[int]] = None,
+        mt_id: Optional[int] = None,
         **edge_query_params: Union[str, int, float]
     ) -> Dict[str, Any]:
         """Get paginated list of edges with optional filters and TE link attribute querying.
@@ -260,6 +273,12 @@ class Graph:
             is_te_link: True keeps only TE links, False only links that are not.
                 Any other type is rejected by the server with HTTP 400.
             at: ISO 8601 moment; edges with watcher events applied up to it.
+            admin_exclude_any: Admin groups a link must not carry. Groups are bit numbers
+                (e.g. ["4", "6"]) or, on a YAML graph, affinity names too. The rules combine.
+            admin_include_any: Admin groups a link must carry at least one of.
+            admin_include_all: Admin groups a link must all carry.
+            srlg_exclude: SRLG ids a link must not be in; srlg=100 keeps the links in one.
+            mt_id: Links of this IS-IS topology, 0 is the standard one and 2 is IPv6 unicast.
             **edge_query_params: Per-edge attribute filters. Exact match or range suffix
                 (e.g. weight=10, temetric__gt=100, unreserved_bw_0__lt=1e9).
 
@@ -286,6 +305,15 @@ class Graph:
             params['is_te_link'] = str(is_te_link).lower()
         if at is not None:
             params['at'] = at
+        for name, values in (('admin_exclude_any', admin_exclude_any), ('admin_include_any', admin_include_any),
+                             ('admin_include_all', admin_include_all), ('srlg_exclude', srlg_exclude)):
+            if isinstance(values, (str, int)):
+                # one group, or "4,5", was the accepted form before a list was
+                params[name] = values
+            elif values:
+                params[name] = ','.join(map(str, values))
+        if mt_id is not None:
+            params['mt_id'] = mt_id
         params.update(edge_query_params)
         response = self._client.get(f'/graph/{self.graph_time}/edges', params=params)
         return response.json()

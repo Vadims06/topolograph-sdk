@@ -96,6 +96,28 @@ def test_edges_list_without_is_te_link_sends_no_filter():
     assert 'is_te_link' not in kwargs['params']
 
 
+@pytest.mark.parametrize('filters, expected', [
+    ({'admin_include_any': ['4', '6']}, {'admin_include_any': '4,6'}),
+    ({'admin_include_all': ['5'], 'admin_exclude_any': ['4', 'gold']}, {'admin_include_all': '5', 'admin_exclude_any': '4,gold'}),
+    ({'admin_include_all': '4,5'}, {'admin_include_all': '4,5'}),
+    ({'admin_include_any': [4, 6]}, {'admin_include_any': '4,6'}),
+    ({'admin_include_all': 0}, {'admin_include_all': 0}),
+    ({'srlg_exclude': 100}, {'srlg_exclude': 100}),
+    ({'srlg': 100}, {'srlg': 100}),
+    ({'srlg_exclude': [100, 200]}, {'srlg_exclude': '100,200'}),
+    ({'mt_id': 0}, {'mt_id': 0}),
+    ({'admin_include_any': [], 'srlg_exclude': []}, {}),
+])
+def test_edges_list_sends_groups_srlgs_and_the_topology(filters, expected):
+    client = _Client()
+    graph = Graph(client, {'graph_time': 'graph-time'})
+
+    graph.edges_list(**filters)
+
+    ((_method, _path, kwargs),) = client.calls
+    assert kwargs['params'] == {'page': 1, 'per_page': 50, **expected}
+
+
 def test_cspf_path_builds_query_params():
     client = _Client()
     graph = Graph(client, {'graph_time': 'graph-time'})
